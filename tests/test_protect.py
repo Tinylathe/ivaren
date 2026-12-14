@@ -78,3 +78,6 @@ def test_bare_folder_names_in_the_current_folder(tmp_path):
     assert action("cd Documents; dir Taxes") == "block"
     assert action("cd ~/Documents; Get-Content 'Taxes/a.txt'") == "block"
     assert action("cd Documents; dir Holidays") == "allow"
+    assert action("cd Documents; Write-Output Taxes") == "allow"
+    assert action("cd Documents; Write-Output (dir Taxes)") == "block"
+    assert action("cd Documents; Select-String total Taxes") == "block"

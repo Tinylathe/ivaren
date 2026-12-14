@@ -79,6 +79,7 @@ class Assistant:
         self._typed: asyncio.Queue[str] = asyncio.Queue()  # messages typed in the dashboard chat
         self._chat: Conversation | None = None
         self._chat_at = 0.0
+        self._in_turn = self._switch_after_turn = False
 
     # -- public ---------------------------------------------------------
     def set_muted(self, muted: bool) -> None:
@@ -92,6 +93,13 @@ class Assistant:
 
     def new_chat(self) -> None:
         self._end_chat()
+
+    def switch_chat(self) -> None:
+        """Another AI took over. It starts with an empty chat, after a reply that is still running."""
+        self._switch_after_turn = self._in_turn
+        if not self._in_turn:
+            self._end_chat()
+            self.bus.publish("chat_switched")
 
     async def run(self) -> None:
         self._q = self.mic.subscribe()
@@ -332,6 +340,15 @@ class Assistant:
             log.exception("conversation end handler failed")
 
     async def _turn(self, conv: Conversation, text: str, voice: bool = True) -> bool:
+        self._in_turn = True
+        try:
+            return await self._run_turn(conv, text, voice)
+        finally:
+            self._in_turn = False
+            if self._switch_after_turn:
+                self.switch_chat()
+
+    async def _run_turn(self, conv: Conversation, text: str, voice: bool) -> bool:
         """One request/reply. Returns True if the user interrupted with the wake word.
         voice=False (typed chat): the reply is only shown as text, never spoken."""
         self._set_state(State.THINKING)

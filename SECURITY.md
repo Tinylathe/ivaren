@@ -12,11 +12,13 @@ Jarvis lets an AI use your PC (files, a shell, your screen, mouse and keyboard).
   private folders and names you list under `[protect]` in `%APPDATA%\Jarvis\config.toml`. Protected windows are
   blacked out in screenshots and can't be clicked or typed into.
 
-It is a strong guard, not a sandbox: don't run Jarvis on a PC where a mistake would be unacceptable.
+It is a strong guard, not a sandbox: don't run Jarvis on a PC where a mistake would be unacceptable. The policy reads
+the text of each shell command; a command that builds a path while it runs (in pieces, or decoded) can get past it.
 Moving the mouse into the top-left corner stops any on-screen action immediately.
 
 The same policy applies to ChatGPT and Claude. ChatGPT runs through OpenAI's Codex with Codex's own tools, shell,
-plugins and settings turned off, so it can only use Jarvis's tools, and those pass the policy. Jarvis checks these
+plugins and settings turned off, so it can only use Jarvis's tools, and those pass the policy. The one exception is web search, which OpenAI runs on
+its own servers: it can't touch your PC, and Jarvis doesn't see the search words first. Jarvis checks these
 limits each time Codex starts and doesn't use it if they aren't active.
 
 Your sign-in: Jarvis never sees a password or token and shows only your plan's name. Codex keeps the ChatGPT login in

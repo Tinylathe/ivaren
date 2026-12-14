@@ -38,19 +38,26 @@ def main():
     for line in sys.stdin:
         m = json.loads(line)
         with (HOME / "calls.jsonl").open("a") as f:
-            f.write(json.dumps({**m, "env": sorted(k for k in os.environ if "KEY" in k.upper())}) + "\n")
+            f.write(json.dumps({**m, "env": sorted(k for k in os.environ if "KEY" in k.upper() or "TOKEN" in k.upper())}) + "\n")
         method, p, i = m.get("method"), m.get("params") or {}, m.get("id")
         if method is None:  # the answer to our tool call
             thread, turn = waiting.pop(i)
             say(thread, turn, "b", json.dumps(m.get("result") or m.get("error")))
             finish(thread, turn)
         elif method == "config/read":
+            if (HOME / "no_config_answer").exists():
+                send(id=i, error={"code": -32600, "message": "boom"})
+                continue
             on = (HOME / "ignores_config").exists()
             send(id=i, result={"config": {"sandbox_mode": "read-only", "approval_policy": "never", "features": {
                 f: on for f in ("shell_tool", "unified_exec", "apps", "plugins", "hooks")}}})
+        elif method == "account/read" and (HOME / "account_error").exists():
+            send(id=i, error={"code": -32600, "message": "no access for x@y.z"})
         elif method == "account/read":
             send(id=i, result={"account": {"type": "chatgpt", "planType": signed.read_text(), "email": "x@y.z"}
                                if signed.exists() else None})
+        elif method == "account/login/start" and (HOME / "stuck_login").exists():
+            pass
         elif method == "account/login/start":
             send(id=i, result={"type": "chatgpt", "loginId": "L", "authUrl": "https://auth.example/x"})
             if not (HOME / "slow_login").exists():

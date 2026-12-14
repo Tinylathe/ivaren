@@ -217,6 +217,10 @@ def _path_tokens(segment: str) -> list[str]:
 _CD = re.compile(r"^\s*(cd|chdir|Set-Location|sl|pushd)\s+(?:-Path\s+|-LiteralPath\s+)?(\S+.*?)\s*$", re.I)
 
 
+# Commands whose words are text, unless something is run inside them or written to a file.
+_TEXT_ONLY = re.compile(r"^\s*(echo|Write-(Output|Host)|Where(-Object)?|Select(-Object)?|Sort(-Object)?)(?![\w-])[^>(]*$", re.I)
+
+
 def _protected(p: Path, home: Path, project: Path | None) -> bool:
     return _is_secret(p, home) or _is_system(p) or bool(project and _under(p, project))
 
@@ -287,8 +291,9 @@ def _touches_protected(tool: str, args: dict, home: Path, cwd: Path, protect) ->
             if m:
                 cur = normalize_path(m.group(2), cur, home) or cur
                 continue
-            for tok in _TOKEN.findall(seg):  # a bare name in the current folder: cd Documents; dir Taxes
-                p = normalize_path(tok, cur, home) if protect.paths and tok.strip("\"'()[],;") else None
+            for tok in () if _TEXT_ONLY.match(seg) else _TOKEN.findall(seg):  # a bare name in the current folder: cd Documents; dir Taxes
+                name = tok.strip("\"'()[],;")
+                p = normalize_path(name, cur, home) if protect.paths and name else None
                 if p is not None and _in_protected(p, protect):
                     return True
             targets = []

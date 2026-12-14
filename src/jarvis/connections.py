@@ -15,8 +15,8 @@ import sys
 import webbrowser
 from typing import Awaitable, Callable
 
-from jarvis.claude.auth import KEY_VAR, check_login, cli_path, sdk_env
-from jarvis.codex.server import CodexError, CodexServer, codex_cli
+from jarvis.claude.auth import KEY_VAR, check_login, cli_path, without_keys
+from jarvis.codex.server import CodexError, CodexRefused, CodexServer, codex_cli
 
 log = logging.getLogger(__name__)
 CHATGPT, CLAUDE, KEY = "chatgpt-account", "claude-account", "anthropic-key"
@@ -24,6 +24,12 @@ NAMES = {CHATGPT: "ChatGPT", CLAUDE: "Claude", KEY: "Anthropic API key"}
 PLANS = {"free": "Free", "go": "Go", "plus": "Plus", "pro": "Pro", "prolite": "Pro", "promax": "Pro", "team": "Team",
          "business": "Business", "enterprise": "Enterprise", "edu": "Edu"}
 SIGN_IN_SECONDS = 600
+NOT_FINISHED = "Sign-in didn't finish. Try again."
+
+
+def _explain(e: Exception) -> str:
+    """Jarvis's own messages only: what Codex says about an account can contain the e-mail address."""
+    return "ChatGPT had a problem. Try again." if isinstance(e, CodexRefused) else str(e)
 
 
 async def claude_sign_in() -> asyncio.subprocess.Process:
@@ -32,7 +38,7 @@ async def claude_sign_in() -> asyncio.subprocess.Process:
     if not cli:
         raise CodexError("Claude Code isn't installed. Run Install-Jarvis.bat again to add it.")
     flags = {"creationflags": 0x10} if sys.platform == "win32" else {}  # CREATE_NEW_CONSOLE
-    return await asyncio.create_subprocess_exec(cli, "auth", "login", env=sdk_env(), **flags)
+    return await asyncio.create_subprocess_exec(cli, "auth", "login", env=without_keys(dict(os.environ)), **flags)
 
 
 class Connections:
@@ -49,7 +55,7 @@ class Connections:
         if mode == KEY or os.environ.get(KEY_VAR):
             self.items[KEY] = {"status": "checking", "detail": ""}
         self._task: asyncio.Task | None = None  # one sign-in, check or switch at a time
-        self._connecting = False
+        self._connecting = self._closing = False
 
     # -- what the window shows ------------------------------------------------
     def snapshot(self) -> dict:
@@ -123,7 +129,7 @@ class Connections:
         try:
             account = (await self.server.request("account/read", {"refreshToken": False}))["account"]
         except CodexError as e:
-            self._set(CHATGPT, "error", str(e))
+            self._set(CHATGPT, "error", _explain(e))
             return
         if account and account["type"] == "chatgpt":
             plan = PLANS.get(account.get("planType"))
@@ -145,13 +151,15 @@ class Connections:
                 problem = await (self._sign_in_chatgpt() if mode == CHATGPT else self._sign_in_claude())
         except asyncio.CancelledError:
             self._connecting = False
+            if self._closing:
+                raise
             await self._check(mode)  # it may have been connected before
             await self._rest_codex()
             raise
         except TimeoutError:
             problem = "That took too long. Try again."
         except (CodexError, OSError) as e:
-            problem = str(e)
+            problem = _explain(e)
         finally:
             self._connecting = False
         await self._check(mode)
@@ -169,21 +177,25 @@ class Connections:
             if method in ("account/login/completed", "closed") and not done.done():
                 done.set_result((method, params))
         self.server.listen(on_notice)
-        login = None
+        login, asked = None, False
         try:
+            asked = True
             login = await self.server.request("account/login/start", {"type": "chatgpt"})
             url = login.get("authUrl", "")
             if not url.startswith("https://"):
                 raise CodexError("Codex didn't give a sign-in page.")
-            await asyncio.to_thread(self.open_url, url)
+            if await asyncio.to_thread(self.open_url, url) is False:
+                return "Your browser didn't open. Choose a default browser in Windows, then try again."
             method, params = await done
             if method == "closed":
                 return "Codex stopped. Try again."
-            login = None
-            return "" if params.get("success") else params.get("error") or "Sign-in didn't finish. Try again."
+            login, asked = None, False
+            return "" if params.get("success") else NOT_FINISHED
         finally:
             self.server.unlisten(on_notice)
-            if login and self.server.running:
+            if asked and (not login or self._closing):  # a sign-in we can't cancel by name
+                await self.server.close()
+            elif login and self.server.running:
                 with contextlib.suppress(CodexError):
                     await self.server.request("account/login/cancel", {"loginId": login["loginId"]}, timeout=5)
 
@@ -195,7 +207,7 @@ class Connections:
             if proc.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
                     proc.kill()
-        return "" if proc.returncode == 0 else "Sign-in didn't finish. Try again."
+        return "" if proc.returncode == 0 else NOT_FINISHED
 
     async def use(self, mode: str) -> bool:
         if not self.connected(mode):
@@ -214,9 +226,9 @@ class Connections:
         self.in_use = mode
         if self.on_use:
             await self.on_use(mode)
+        self._changed()
         if self.on_switched:
             self.on_switched()
-        self._changed()
 
     async def disconnect(self, mode: str) -> bool:
         """Signs Jarvis out of ChatGPT. Claude Code's login is shared with other programs, so Jarvis leaves it."""
@@ -227,13 +239,14 @@ class Connections:
         try:
             await self.server.request("account/logout")
         except CodexError as e:
-            self._set(CHATGPT, "error", str(e))
+            self._set(CHATGPT, "error", _explain(e))
             return False
         await self._check_chatgpt()
         await self._rest_codex()
         return True
 
     async def close(self) -> None:
+        self._closing = True
         if self._task and not self._task.done():
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)

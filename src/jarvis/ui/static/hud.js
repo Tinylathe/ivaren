@@ -97,12 +97,8 @@ function gauge(el, label, w) {
 const CONN_TEXT = { checking: "Checking…", disconnected: "Not connected" };
 function renderConnections(c) {
   if (!c) { $("connections").hidden = true; return; }
-  const used = c.items.find(i => i.id === c.in_use), before = S.inUse;
-  S.inUse = c.in_use;
-  if (before !== undefined && c.in_use && before !== c.in_use) {
-    $("chat-msgs").replaceChildren(); CHAT.bot = null;
-    chatAdd("bot", `${used.name} is connected. This is a new chat.`);
-  }
+  const used = c.items.find(i => i.id === c.in_use);
+  S.inUse = used?.name;
   $("conn-tag").textContent = used ? "ONLINE" : c.items.some(i => i.status === "checking") ? "CHECKING" : "CHOOSE ONE";
   $("conn-tag").className = "tag" + (used || $("conn-tag").textContent === "CHECKING" ? "" : " warn");
   document.body.classList.toggle("no-ai", $("conn-tag").textContent === "CHOOSE ONE");
@@ -234,6 +230,10 @@ function connect() {
       case "reply_delta": chatDelta(e.text); break;
       case "reply_done": chatDone(e.text); addLog(e); break;
       case "connections": renderConnections(e.connections); break;
+      case "chat_switched": if (S.inUse) {  // sent once a running reply is complete
+        $("chat-msgs").replaceChildren(); CHAT.bot = null;
+        chatAdd("bot", `${S.inUse} is connected. This is a new chat.`);
+      } break;
       case "usage": renderUsage(e.windows); break;
       case "vitals": renderVitals(e.vitals); break;
       case "weather": renderWeather(e.weather); break;

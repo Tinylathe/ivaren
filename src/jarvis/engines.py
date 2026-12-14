@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable
@@ -73,15 +74,15 @@ def build_claude(shared: Shared, mode: str) -> Engine:
 
 
 def build_codex(shared: Shared, server) -> Engine:
-    from jarvis.claude.auth import sdk_env
+    from jarvis.claude.auth import without_keys
     from jarvis.codex.engine import CodexPool, CodexRunner, make_codex_ask, rate_infos
     from jarvis.codex.tools import TOOLS_PROMPT, ToolBridge, make_pc_tools, readable
     cfg = replace(shared.cfg, auth=AuthCfg("chatgpt-account"),
                   claude=replace(shared.cfg.claude, tiers=shared.cfg.codex_tiers or shared.cfg.claude.tiers))
     home = Path.home()
 
-    def env() -> dict:  # the shell never sees API keys
-        return {k: v for k, v in sdk_env().items() if not k.upper().endswith(("API_KEY", "ACCESS_TOKEN"))}
+    def env() -> dict:  # the shell never sees a key
+        return without_keys(dict(os.environ))
     bridge = ToolBridge(make_pc_tools(cwd=cfg.paths.workspace, home=home, allowed=readable(cfg, home), env=env),
                         shared.jarvis_tools, shared.hook)
     on_tool_call = server.on_tool_call = bridge.call
@@ -120,7 +121,7 @@ class EngineSwitch:
     def __init__(self, build: Callable[[str], Engine]) -> None:
         self._build = build
         self.engine: Engine | None = None
-        self._owner: dict[str, str] = {}  # conversation id -> mode that holds its session
+        self._modes: dict[str, list[str]] = {}  # conversation id -> the AIs that saw it, latest last
         self._closing: set[asyncio.Task] = set()
 
     async def use(self, mode: str | None) -> None:
@@ -143,9 +144,11 @@ class EngineSwitch:
         if e is None:
             yield NOT_CONNECTED
             return
-        if self._owner.get(conv.id, e.mode) != e.mode:  # the other AI holds this conversation: start afresh
+        modes = self._modes.setdefault(conv.id, [])
+        if modes and modes[-1] != e.mode:  # the other AI holds this conversation: start afresh
             conv.session_id = None
-        self._owner[conv.id] = e.mode
+        if modes[-1:] != [e.mode]:
+            modes.append(e.mode)
         e.active += 1
         try:
             async with contextlib.aclosing(e.responder.respond(text, conv)) as deltas:
@@ -165,14 +168,18 @@ class EngineSwitch:
             self.engine.responder.on_turn_end()
 
     async def end(self, conv) -> None:
-        self._owner.pop(conv.id, None)
+        self._modes.pop(conv.id, None)
         if self.engine:
             await self.engine.responder.end(conv)
 
-    async def summary_ask(self, text: str) -> str:
-        if not self.engine:
-            raise RuntimeError("no AI connected")
-        return await self.engine.summary_ask(text)
+    def summary_ask(self, conv) -> Callable[[str], Awaitable[str]]:
+        """Who may summarize this conversation: only the AI it was held with, never the one switched to."""
+        if self.engine and self._modes.get(conv.id) == [self.engine.mode]:
+            return self.engine.summary_ask
+
+        async def nobody(text: str) -> str:
+            raise RuntimeError("this conversation belongs to another AI; filing it without a summary")
+        return nobody
 
     def snapshot(self) -> dict:  # the dashboard's usage panel
         return self.engine.usage.snapshot() if self.engine else {}

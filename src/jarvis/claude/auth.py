@@ -42,10 +42,23 @@ MODES = ("claude-account", "anthropic-key", "chatgpt-account")
 KEY_VAR = "JARVIS_ANTHROPIC_API_KEY"
 
 
+# Other sign-ins and keys. A program gets only its own.
+OTHER_KEYS = (KEY_VAR, "GROQ_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN")
+
+
+def without_keys(env: MutableMapping[str, str]) -> dict[str, str]:
+    """For programs that need none of Jarvis's keys: the shell, Codex, sign-in windows."""
+    scrub_env(env)
+    mine = {*OTHER_KEYS, "CLAUDE_CODE_OAUTH_TOKEN"}
+    return {k: v for k, v in env.items() if k.upper() not in mine}
+
+
 def sdk_env(mode: str = "claude-account") -> dict[str, str]:
     env = dict(os.environ)
     scrub_env(env)
-    key = env.pop(KEY_VAR, None)
+    key = env.get(KEY_VAR)
+    for k in [k for k in env if k.upper() in OTHER_KEYS]:
+        env[k] = ""  # blank, not removed: the Agent SDK adds these values on top of Jarvis's own environment
     if mode == "anthropic-key" and key:
         env["ANTHROPIC_API_KEY"] = key
     return env

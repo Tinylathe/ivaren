@@ -287,3 +287,52 @@ async def test_codex_that_ignores_the_restrictions_is_not_used(tmp_path):
 
 async def test_warm_up_survives_a_missing_codex(tmp_path, cfg):
     await CodexPool(CodexServer([str(tmp_path / "nope.exe")], home=tmp_path), cfg, str).warm_up()
+
+
+async def test_codex_that_fails_the_check_is_stopped(tmp_path):
+    (tmp_path / "no_config_answer").write_text("")
+    server = CodexServer(FAKE, home=tmp_path)
+    for _ in range(2):  # the second request must not find a running, unchecked Codex
+        with pytest.raises(CodexError):
+            await server.request("account/read")
+        assert not server.running
+    assert "account/read" not in (tmp_path / "calls.jsonl").read_text()
+
+
+async def test_a_conversation_is_summarized_only_by_the_ai_it_was_held_with():
+    s = EngineSwitch(StubEngine)
+    asked = []
+
+    def engine(mode):
+        e = StubEngine(mode)
+
+        async def ask(text):
+            asked.append(mode)
+            return "{}"
+        e.summary_ask = ask
+        return e
+    s._build = engine
+    conv = Conversation()
+    await s.use("a")
+    [d async for d in s.respond("x", conv)]
+    await s.summary_ask(conv)("secret")
+    assert asked == ["a"]
+    await s.use("b")
+    with pytest.raises(RuntimeError):
+        await s.summary_ask(conv)("secret")
+    [d async for d in s.respond("x", conv)]  # now both saw it
+    with pytest.raises(RuntimeError):
+        await s.summary_ask(conv)("secret")
+    assert asked == ["a"]
+    await s.close()
+
+
+def test_other_programs_get_no_keys(monkeypatch, tmp_path):
+    from jarvis.claude.auth import sdk_env
+    from jarvis.codex.server import codex_env
+    for k in ("GROQ_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "JARVIS_ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(k, "secret-value")
+    assert "secret-value" not in codex_env(tmp_path).values()
+    claude = sdk_env()
+    assert [k for k, v in claude.items() if v == "secret-value"] == ["CLAUDE_CODE_OAUTH_TOKEN"]
+    assert claude["GROQ_API_KEY"] == ""  # blank, because the SDK merges this with Jarvis's environment

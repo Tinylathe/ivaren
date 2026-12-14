@@ -88,7 +88,7 @@ async def test_connect_chatgpt_opens_the_browser_and_uses_it(rig):
 async def test_refused_sign_in_says_why(rig, tmp_path):
     (tmp_path / "bad_login").write_text("")
     await rig.press("connect", CHATGPT)
-    assert rig.c.items[CHATGPT] == {"status": "disconnected", "detail": "Access denied"}
+    assert rig.c.items[CHATGPT] == {"status": "disconnected", "detail": "Sign-in didn't finish. Try again."}
     assert rig.used == [] and not rig.server.running
 
 
@@ -103,6 +103,39 @@ async def test_cancel_and_one_thing_at_a_time(rig, tmp_path):
     assert rig.status(CHATGPT) == "disconnected" and not rig.server.running
     await asyncio.sleep(0.01)
     assert rig.c.snapshot()["busy"] is False and rig.events[-1][1]["connections"]["busy"] is False
+
+
+async def test_cancel_before_codex_answers(rig, tmp_path):
+    (tmp_path / "stuck_login").write_text("")
+    assert rig.c.act("connect", CHATGPT)
+    while '"account/login/start"' not in (f.read_text() if (f := tmp_path / "calls.jsonl").exists() else ""):
+        await asyncio.sleep(0.01)
+    rig.c.act("cancel_connect")
+    await asyncio.wait_for(asyncio.gather(rig.c._task, return_exceptions=True), 10)
+    assert rig.status(CHATGPT) == "disconnected" and not rig.server.running
+
+
+async def test_closing_during_sign_in_starts_nothing_new(rig, tmp_path):
+    (tmp_path / "slow_login").write_text("")
+    assert rig.c.act("connect", CHATGPT)
+    while not rig.opened:
+        await asyncio.sleep(0.01)
+    before = (tmp_path / "calls.jsonl").read_text()
+    await asyncio.wait_for(rig.c.close(), 5)
+    assert not rig.server.running and (tmp_path / "calls.jsonl").read_text() == before
+
+
+async def test_browser_that_does_not_open(rig, tmp_path):
+    (tmp_path / "slow_login").write_text("")
+    rig.c.open_url = lambda url: False
+    await asyncio.wait_for(rig.press("connect", CHATGPT), 10)
+    assert "browser didn't open" in rig.c.items[CHATGPT]["detail"]
+
+
+async def test_codex_error_text_is_not_shown(rig, tmp_path):
+    (tmp_path / "account_error").write_text("")
+    await rig.c.start()
+    assert rig.status(CHATGPT) == "error" and "x@y.z" not in str(rig.events) + str(rig.c.snapshot())
 
 
 async def test_connect_claude_uses_claude_codes_own_window(rig):

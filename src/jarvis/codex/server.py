@@ -17,11 +17,10 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from jarvis import __version__
-from jarvis.claude.auth import KEY_VAR, scrub_env
+from jarvis.claude.auth import without_keys
 
 log = logging.getLogger(__name__)
 LINE_LIMIT = 64 * 1024 * 1024  # one message can carry a screenshot
-KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "GROQ_API_KEY", KEY_VAR)
 
 OFF = ("shell_tool", "unified_exec", "apps", "plugins", "remote_plugin", "hooks", "browser_use",
        "browser_use_external", "in_app_browser", "computer_use", "image_generation", "goals", "tool_suggest",
@@ -57,6 +56,10 @@ class CodexError(RuntimeError):
     pass
 
 
+class CodexRefused(CodexError):
+    """Codex answered with an error. Its text may name the account, so it isn't shown for sign-in problems."""
+
+
 def codex_cli() -> str | None:
     """The copy installed with Jarvis (a pinned version), else `codex` on PATH."""
     try:
@@ -73,12 +76,7 @@ def codex_home() -> Path:
 
 def codex_env(home: Path) -> dict[str, str]:
     """No API key reaches Codex, so it can only use the ChatGPT plan."""
-    env = dict(os.environ)
-    scrub_env(env)
-    for k in [k for k in env if k.upper() in KEYS]:
-        del env[k]
-    env["CODEX_HOME"] = str(home)
-    return env
+    return {**without_keys(dict(os.environ)), "CODEX_HOME": str(home)}
 
 
 class CodexServer:
@@ -93,6 +91,7 @@ class CodexServer:
         self._tools: dict[str, set[asyncio.Task]] = {}  # thread id -> running tool calls
         self._pending: dict[int, asyncio.Future] = {}
         self._n = 0
+        self._verified = False  # no tool call is accepted before the restrictions are confirmed
         self._lock = asyncio.Lock()
 
     @property
@@ -126,12 +125,17 @@ class CodexServer:
                     **flags)
             except OSError as e:
                 raise CodexError(f"Codex couldn't start ({e}).") from e
-            self._spawn(self._read(self._proc))
-            await self._call("initialize", {
-                "clientInfo": {"name": "jarvis", "title": "Jarvis", "version": __version__},
-                "capabilities": {"experimentalApi": True, "requestAttestation": False}}, 30)
-            await self._send({"method": "initialized"})
-            await self._verify()
+            try:
+                self._spawn(self._read(self._proc))
+                await self._call("initialize", {
+                    "clientInfo": {"name": "jarvis", "title": "Jarvis", "version": __version__},
+                    "capabilities": {"experimentalApi": True, "requestAttestation": False}}, 30)
+                await self._send({"method": "initialized"})
+                await self._verify()
+                self._verified = True
+            except BaseException:  # also when cancelled: a Codex that wasn't checked must not stay around
+                await self._stop()
+                raise
 
     async def _verify(self) -> None:
         """Never use a Codex that didn't load the restrictions above (wrong folder, renamed setting...)."""
@@ -140,7 +144,6 @@ class CodexServer:
         still_on = [f for f in ("shell_tool", "unified_exec", "apps", "plugins", "hooks") if features.get(f) is not False]
         if still_on or loaded.get("sandbox_mode") != "read-only" or loaded.get("approval_policy") != "never":
             log.error("codex ignored its restrictions (%s); not using it", ", ".join(still_on) or "sandbox")
-            await self._stop()
             raise CodexError("Codex didn't accept Jarvis's safety settings, so it wasn't started.")
 
     async def request(self, method: str, params: dict | None = None, timeout: float = 60) -> Any:
@@ -156,6 +159,7 @@ class CodexServer:
             await self._stop()
 
     async def _stop(self) -> None:
+        self._verified = False
         proc, self._proc = self._proc, None
         if proc and proc.returncode is None:
             with contextlib.suppress(ProcessLookupError):
@@ -206,7 +210,7 @@ class CodexServer:
                     self._notify(m["method"], m.get("params") or {})
                 elif (fut := self._pending.get(m.get("id"))) and not fut.done():
                     if "error" in m:
-                        fut.set_exception(CodexError(str(m["error"].get("message", "unknown error"))))
+                        fut.set_exception(CodexRefused(str(m["error"].get("message", "unknown error"))))
                     else:
                         fut.set_result(m.get("result"))
         except ValueError as e:  # a line over LINE_LIMIT
@@ -215,7 +219,7 @@ class CodexServer:
                 proc.kill()
         finally:
             if self._proc in (proc, None):  # the next request may start a new one
-                self._proc = None
+                self._proc, self._verified = None, False
                 for fut in self._pending.values():
                     if not fut.done():
                         fut.set_exception(CodexError("Codex stopped."))
@@ -229,7 +233,7 @@ class CodexServer:
                 log.exception("codex listener failed")
 
     def _on_request(self, m: dict) -> None:
-        if m["method"] == "item/tool/call" and self.on_tool_call:
+        if m["method"] == "item/tool/call" and self.on_tool_call and self._verified:
             thread = m["params"].get("threadId", "")
             t = self._spawn(self._tool(m))
             running = self._tools.setdefault(thread, set())

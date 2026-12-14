@@ -1,5 +1,6 @@
 """Typed chat from the dashboard: same Claude turn, text reply only (no voice), one ongoing conversation."""
 from fakes import wait_until
+from jarvis.assistant import Conversation
 from jarvis.config import HudCfg
 from jarvis.ui.hud_controller import HudController
 from test_assistant import make, running
@@ -27,6 +28,22 @@ async def test_typed_messages_continue_one_conversation():
         a.submit_text("two")
         await wait_until(lambda: len(resp.calls) == 2)
     assert resp.calls[0][1] == resp.calls[1][1]
+
+
+async def test_switching_the_ai_waits_for_the_running_reply():
+    a = make([], [], [])[0]
+    a._chat = Conversation()
+
+    async def switch_midway(conv, text, voice):
+        a.switch_chat()
+        conv.turns.append((text, "done"))
+        a.bus.publish("reply_done", text="done")
+        assert a._chat is conv
+        return False
+    a._run_turn = switch_midway
+    await a._turn(a._chat, "hi", voice=False)
+    kinds = [k for k, _ in a.bus.events]
+    assert kinds == ["reply_done", "conversation_end", "chat_switched"] and a._chat is None
 
 
 async def test_new_chat_starts_a_new_conversation():

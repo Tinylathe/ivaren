@@ -204,7 +204,10 @@ async def amain(args, desktop=None) -> int:
     if getattr(responder, "memory", None):
         from jarvis.memory.summarize import make_conversation_end
         vault, index, summary_ask = responder.memory
-        assistant.on_conversation_end = make_conversation_end(vault, index, summary_ask, responder.end, bus.publish)
+
+        async def file_conversation(conv):
+            await make_conversation_end(vault, index, summary_ask(conv), responder.end, bus.publish)(conv)
+        assistant.on_conversation_end = file_conversation
 
         async def recall_lookup(topic):
             return index.recent(1) if topic == "__last__" else index.search(topic)
@@ -266,7 +269,7 @@ async def amain(args, desktop=None) -> int:
             mic.on_status = lambda st: desktop.on_state("lost" if st == "lost" else (assistant.state or "idle"))
         desktop.attach(assistant)
     if connections:
-        connections.on_switched = assistant.new_chat  # the new AI doesn't know what was said to the other one
+        connections.on_switched = assistant.switch_chat  # the new AI doesn't know what was said to the other one
 
     print("Jarvis is listening. Say 'hey jarvis'. Ctrl+C to quit.", flush=True)
     run = asyncio.create_task(assistant.run())
