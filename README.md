@@ -43,7 +43,7 @@ installs Obsidian, adds your notes to it, and leaves your other vaults alone. Yo
 
 ### Connect ChatGPT or Claude
 
-Jarvis's window has a **Connections** panel. Press **Connect**, sign in on the page that opens in your browser, and
+The first time, Jarvis's window asks which AI to connect. Press **Connect**, sign in on the page that opens in your browser, and
 Jarvis starts using it. You can connect both and press **Use** to switch; the new AI starts with an empty chat.
 
 | Connection | What you need | Cost |
@@ -71,7 +71,7 @@ Whisper model (much better with accents, ~0.5 s). Without it, recognition runs f
 
 - **Talk:** "Hey Jarvis..." (a chime confirms). After it answers you have 15 s to reply without the wake word.
   Say "Hey Jarvis" while it talks to interrupt.
-- **Type:** in the window's **Chat** panel. Enter sends, Shift+Enter adds a line, **New chat** starts over.
+- **Type:** at the bottom of the window. Enter sends, Shift+Enter adds a line, **New chat** starts over.
   Typed messages are answered in text only.
 - **On your screen:** ask "open the calculator and compute 12 times 7" and watch it work. To stop it at once, push
   the mouse into the **top-left corner** of the screen, say "Hey Jarvis", or press **Stop** in its window.
@@ -108,7 +108,7 @@ file; don't edit it, updates replace it). Useful keys:
 
 | Setting | What it does |
 |---|---|
-| `[auth] mode` | the AI to start with: `"chatgpt-account"`, `"claude-account"` or `"anthropic-key"` (the Connections panel changes it) |
+| `[auth] mode` | the AI to start with: `"chatgpt-account"`, `"claude-account"` or `"anthropic-key"` (the button with the AI's name, at the top of the window, changes it) |
 | `[codex.tiers.*] model`, `effort` | the ChatGPT models; `model = ""` = your account's default |
 | `[protect] paths`, `keywords` | your private folders/names (see Safety) |
 | `[weather] label`, `lat`, `lon` | weather location (setup fills it in) |

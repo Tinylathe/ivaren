@@ -19,7 +19,8 @@ PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 DisableReadyPage=yes
-LicenseFile={#Files}\LICENSE
+DisableWelcomePage=no
+SetupMutex=JarvisSetupIsRunning
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -27,7 +28,9 @@ ExtraDiskSpaceRequired=3200000000
 OutputBaseFilename=JarvisSetup
 SetupIconFile={#Files}\assets\jarvis.ico
 UninstallDisplayIcon={app}\assets\jarvis.ico
-WizardStyle=modern
+WizardStyle=modern dynamic
+WizardImageFile=wizard.png
+WizardSmallImageFile=wizard-small.png
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
@@ -38,9 +41,13 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel2=This installs Jarvis {#Version}, a voice assistant for your own PC.%n%nIt needs an internet connection and about 3 GB of space, and takes 5 to 15 minutes.
+WelcomeLabel1=Welcome to Jarvis
+WizardSelectTasks=Starting Jarvis
+SelectTasksDesc=How would you like to open it?
 SelectTasksLabel2=Choose what you want, then click Install.
-FinishedLabelNoIcons=Jarvis is installed.%n%nNext: connect ChatGPT or Claude in Jarvis's window, then say "Hey Jarvis" or type.
-FinishedLabel=Jarvis is installed.%n%nNext: connect ChatGPT or Claude in Jarvis's window, then say "Hey Jarvis" or type.
+FinishedHeadingLabel=Jarvis is ready
+FinishedLabelNoIcons=First, connect ChatGPT or Claude in Jarvis's window. Then say "Hey Jarvis" or type.
+FinishedLabel=First, connect ChatGPT or Claude in Jarvis's window. Then say "Hey Jarvis" or type.
 
 [Tasks]
 Name: "desktopicon"; Description: "Put a Jarvis shortcut on my desktop"
@@ -100,7 +107,7 @@ procedure InitializeWizard;
 var
   Yes: String;
 begin
-  CityPage := CreateInputQueryPage(wpLicense, 'Your city', 'Jarvis can show the weather.',
+  CityPage := CreateInputQueryPage(wpWelcome, 'Your city', 'Jarvis can show the weather.',
     'Type your city, or leave this empty. The weather comes from open-meteo.com, which receives the city''s name.');
   CityPage.Add('City (optional):', False);
 
@@ -195,11 +202,16 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = wpSelectTasks then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
   if CurPageID <> wpFinished then
     Exit;
   if not Worked then
-    WizardForm.FinishedLabel.Caption := 'Jarvis is not ready yet: a part of the setup did not finish.' + #13#10#13#10 +
-      'Check your internet connection and run JarvisSetup again. Details: ' + ExpandConstant('{log}')
+  begin
+    WizardForm.FinishedHeadingLabel.Caption := 'Jarvis is not ready yet';
+    WizardForm.FinishedLabel.Caption := 'A part of the setup did not finish.' + #13#10#13#10 +
+      'Check your internet connection and run JarvisSetup again. Details: ' + ExpandConstant('{log}');
+  end
   else if Skipped <> '' then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'Optional parts that were skipped:' + Skipped;
 end;

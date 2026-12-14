@@ -5,7 +5,7 @@ repository (except the fonts); the installer downloads them from their official 
 
 | Component | License | Notes |
 |---|---|---|
-| Orbitron, Share Tech Mono fonts (`src/jarvis/ui/static/fonts`) | SIL Open Font License 1.1 | included, see `fonts/OFL.txt` |
+| Lexend font (`src/jarvis/ui/static/fonts`) | SIL Open Font License 1.1 | included, see `fonts/OFL.txt` |
 | openWakeWord (library) | Apache-2.0 | |
 | openWakeWord pre-trained models, incl. `hey_jarvis` | **CC BY-NC-SA 4.0** (non-commercial) | downloaded at setup; don't use them commercially |
 | piper-tts (text-to-speech) | GPL-3.0-or-later | installed from PyPI, not distributed here |
