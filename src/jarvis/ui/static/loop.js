@@ -27,6 +27,7 @@ function createLoop(canvas) {
     small,
     enabled = false,
     visible = false,
+    shown = true,
     frame = 0,
     last = 0,
     due = 0;
@@ -187,7 +188,7 @@ function createLoop(canvas) {
   function sync() {
     cancelAnimationFrame(frame);
     last = due = 0;
-    if (!enabled || !visible || !size || document.hidden) return;
+    if (!enabled || !visible || !shown || !size || document.hidden) return;
     if (reduce.matches) {
       detail = 1;
       current[5] = target[5];
@@ -215,6 +216,11 @@ function createLoop(canvas) {
     sync();
   }).observe(canvas);
   document.addEventListener("visibilitychange", sync);
+  // WebView2 still reports a hidden window as visible, so desktop.py says when ours is hidden.
+  window.jarvisShown = (on) => {
+    shown = on;
+    sync();
+  };
   reduce.addEventListener("change", sync);
   return {
     start() {

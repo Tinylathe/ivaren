@@ -55,3 +55,23 @@ def test_loop_thread_call_runs_coroutine_on_loop():
         return a + b
     assert lt.call(add(2, 3), timeout=2) == 5
     lt.stop()
+
+
+def test_window_animation_is_paused_while_the_window_is_hidden():
+    from jarvis.config import load_config
+    from jarvis.ui.desktop import DesktopApp
+
+    class Window:
+        said = []
+        def show(self): pass
+        def hide(self): pass
+        def maximize(self): pass
+        def evaluate_js(self, js): self.said.append(js.split("jarvisShown")[-1])
+    app = DesktopApp(load_config(user=False))
+    app.dash = Window()
+    for action, expected in ((app.show_dashboard, "(true)"), (app.hide_dashboard, "(false)")):
+        action()
+        end = time.time() + 2
+        while (not Window.said or Window.said[-1] != expected) and time.time() < end:
+            time.sleep(0.01)
+        assert Window.said[-1] == expected
