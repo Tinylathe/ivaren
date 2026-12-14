@@ -17,8 +17,17 @@ def _out(decision: str, reason: str) -> dict:
 
 
 def make_pre_tool_use_hook(get_confirmer: Callable[[], Confirmer | None], *, home: Path, cwd: Path,
-                           project: Path | None = None, publish: Callable | None = None, protect=None):
+                           project: Path | None = None, publish: Callable | None = None, protect=None,
+                           active: Callable[[], bool] | None = None):
+    """active: is a request of the user running? Tools are refused when none is, for example after Stop."""
+    def over() -> dict | None:
+        if active is None or active():
+            return None
+        return _out("deny", "The user stopped this request. Don't do anything more.")
+
     async def hook(input_data: dict, tool_use_id: str | None, context) -> dict:
+        if no := over():
+            return no
         tool = input_data.get("tool_name", "")
         args = input_data.get("tool_input") or {}
         d = classify_tool_call(tool, args, home=home, cwd=cwd, project=project, protect=protect)
@@ -32,6 +41,8 @@ def make_pre_tool_use_hook(get_confirmer: Callable[[], Confirmer | None], *, hom
                                 "tell the user briefly.")
         confirm = get_confirmer()
         ok = bool(confirm) and bool(await confirm(d.spoken))
+        if no := over():
+            return no
         if ok:
             return _out("allow", "the user confirmed out loud")
         return _out("deny", "The user declined or didn't answer. Don't retry; acknowledge briefly.")

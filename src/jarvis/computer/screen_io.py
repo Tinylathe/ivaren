@@ -2,6 +2,7 @@
 the cursor glides to each target so the user can watch."""
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import logging
 import os
@@ -9,10 +10,15 @@ import threading
 import time
 from ctypes import wintypes
 
+from jarvis.computer.consent import BUTTON, INPUT, ITEM, OTHER, Element
 from jarvis.computer.guard import WindowInfo
 
 log = logging.getLogger(__name__)
 GLIDE = 0.3
+KINDS = {  # UI Automation control types
+    50000: BUTTON, 50005: BUTTON, 50011: BUTTON, 50031: BUTTON,  # button, link, menu item, split button
+    50003: INPUT, 50004: INPUT, 50030: INPUT,  # combo box, edit, document
+    50007: ITEM, 50024: ITEM, 50029: ITEM}  # list, tree and data items
 KEY_ALIASES = {"win": "winleft", "windows": "winleft", "cmd": "winleft", "control": "ctrl", "escape": "esc",
                "return": "enter", "del": "delete", "pgup": "pageup", "pgdn": "pagedown"}
 
@@ -59,7 +65,7 @@ class Win32ScreenIO:
         pyautogui.FAILSAFE = True   # mouse into the top-left corner aborts
         pyautogui.PAUSE = 0.05
         self.pg = pyautogui
-        self.cancel = threading.Event()  # set by the Stop button; checked while typing
+        self.cancel = threading.Event()  # set by the Stop button; checked before every input
         self._pid = os.getpid()
         self._com = False
 
@@ -90,15 +96,39 @@ class Win32ScreenIO:
             return None
         return out
 
-    def element_name(self, x: int, y: int) -> str:
-        """Name of the UI item under a point (e.g. a file/folder in Explorer) via UI Automation."""
-        import comtypes.client
-        from ctypes.wintypes import POINT
+    def _automation(self):
         if getattr(self, "_uia", None) is None:
+            import comtypes.client
             comtypes.client.GetModule("UIAutomationCore.dll")
             from comtypes.gen.UIAutomationClient import CUIAutomation, IUIAutomation
             self._uia = comtypes.client.CreateObject(CUIAutomation, interface=IUIAutomation)
-        el = self._uia.ElementFromPoint(POINT(int(x), int(y)))
+        return self._uia
+
+    def _describe(self, el) -> Element:
+        """The button around an icon or a label counts as that button."""
+        if not el:
+            return Element()
+        walker, own = self._automation().ControlViewWalker, str(el.CurrentName or "")
+        for depth in range(4):
+            kind = KINDS.get(int(el.CurrentControlType), OTHER)
+            if kind != OTHER:
+                return Element(str(el.CurrentName or "") or own, kind)
+            el = walker.GetParentElement(el) if depth < 3 else None
+            if not el:
+                break
+        return Element(own, OTHER)
+
+    def element(self, x: int, y: int) -> Element:
+        from ctypes.wintypes import POINT
+        return self._describe(self._automation().ElementFromPoint(POINT(int(x), int(y))))
+
+    def focused(self) -> Element:
+        return self._describe(self._automation().GetFocusedElement())
+
+    def element_name(self, x: int, y: int) -> str:
+        """Name of the UI item under a point (e.g. a file/folder in Explorer) via UI Automation."""
+        from ctypes.wintypes import POINT
+        el = self._automation().ElementFromPoint(POINT(int(x), int(y)))
         return str(el.CurrentName or "") if el else ""
 
     def _info(self, hwnd: int, folders: dict[int, list[str]] | None) -> WindowInfo:
@@ -158,25 +188,64 @@ class Win32ScreenIO:
         return self._info(h, self._explorer_folders())
 
     # -- acting (all visible) -------------------------------------------------
+    # Each action keeps the cancel event it started with: a new request gets a fresh one, so an action that was
+    # stopped can't come back to life.
+    def _check(self, stop: threading.Event) -> None:
+        if stop.is_set() or tuple(self.pg.position()) == (0, 0):
+            raise self.pg.FailSafeException("stopped by the user")
+
+    def _glide(self, stop: threading.Event, x: int, y: int, duration: float = GLIDE) -> None:
+        x0, y0 = self.pg.position()
+        steps = max(1, round(duration / 0.015))
+        for i in range(1, steps + 1):
+            self._check(stop)
+            t = i / steps
+            self.pg.moveTo(round(x0 + (x - x0) * t), round(y0 + (y - y0) * t), _pause=False)
+            time.sleep(0.015)
+        self._check(stop)
+
     def move(self, x: int, y: int, duration: float = GLIDE) -> None:
-        self.pg.moveTo(x, y, duration=duration)
+        self._glide(self.cancel, x, y, duration)
 
     def click(self, x: int, y: int, button: str = "left", count: int = 1) -> None:
-        self.pg.moveTo(x, y, duration=GLIDE)
-        self.pg.click(x, y, clicks=count, interval=0.08, button=button)
+        stop = self.cancel
+        self._glide(stop, x, y)
+        for i in range(count):
+            if i:
+                time.sleep(0.08)
+            self._check(stop)
+            self.pg.click(x, y, button=button, _pause=False)
 
     def drag(self, x1: int, y1: int, x2: int, y2: int) -> None:
-        self.pg.moveTo(x1, y1, duration=GLIDE)
-        self.pg.dragTo(x2, y2, duration=0.6, button="left")
+        stop = self.cancel
+        self._glide(stop, x1, y1)
+        self.pg.mouseDown(button="left", _pause=False)
+        try:
+            self._glide(stop, x2, y2, 0.6)
+        except BaseException:
+            with contextlib.suppress(Exception):
+                self._let_go()
+            raise
+        self.pg.mouseUp(button="left", _pause=False)
+
+    def _let_go(self) -> None:
+        """End a drag without dropping: Escape first, then release the button."""
+        safe, self.pg.FAILSAFE = self.pg.FAILSAFE, False  # the pointer may be in the corner that stops everything
+        try:
+            self.pg.press("esc", _pause=False)
+            self.pg.mouseUp(button="left", _pause=False)
+        finally:
+            self.pg.FAILSAFE = safe
 
     def scroll(self, x: int, y: int, amount: int) -> None:
-        self.pg.moveTo(x, y, duration=GLIDE)
+        stop = self.cancel
+        self._glide(stop, x, y)
         self.pg.scroll(int(amount) * 120)
 
     def type_text(self, text: str) -> None:
+        stop = self.cancel
         for ch in text:
-            if self.cancel.is_set() or self.pg.position() == (0, 0):
-                raise self.pg.FailSafeException("stopped by the user")
+            self._check(stop)
             if ch == "\n":
                 self.pg.press("enter")
             elif ch == "\t":
@@ -186,6 +255,7 @@ class Win32ScreenIO:
             time.sleep(0.02)
 
     def hotkey(self, *keys: str) -> None:
+        self._check(self.cancel)
         keys = tuple(KEY_ALIASES.get(k, k) for k in keys)
         if len(keys) == 1:
             self.pg.press(keys[0])

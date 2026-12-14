@@ -87,8 +87,17 @@ def test_server_accepts_chat_actions():
     assert {"chat", "new_chat"} <= ACTIONS
 
 
-def test_second_launch_asks_running_jarvis_to_show_dashboard():
-    from jarvis.__main__ import show_running_dashboard
-    sent = []
-    assert show_running_dashboard(8765, post=lambda url, body: sent.append((url, body)) or True) is True
-    assert sent == [("http://127.0.0.1:8765/api/action", {"action": "show_dashboard"})]
+def test_second_launch_asks_running_jarvis_to_show_its_window():
+    import os
+    import threading
+
+    from jarvis.single_instance import on_show_request, request_show
+    name, shown, stop = f"Local\\JarvisTest{os.getpid()}", threading.Event(), threading.Event()
+    assert request_show(name) is False  # nothing is running
+    t = on_show_request(shown.set, stop, name)
+    try:
+        assert request_show(name) is True and shown.wait(3)
+    finally:
+        stop.set()
+        t.join(3)
+    assert request_show(name) is False

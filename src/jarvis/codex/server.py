@@ -13,6 +13,7 @@ import logging
 import os
 import shutil
 import sys
+from collections import deque
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -89,6 +90,8 @@ class CodexServer:
         self._proc: asyncio.subprocess.Process | None = None
         self._tasks: set[asyncio.Task] = set()
         self._tools: dict[str, set[asyncio.Task]] = {}  # thread id -> running tool calls
+        self._turns: dict[str, str | None] = {}  # threads whose tools may run -> turn id (None: not known yet)
+        self._over: deque[str] = deque(maxlen=200)  # turns that ended or were stopped
         self._pending: dict[int, asyncio.Future] = {}
         self._n = 0
         self._verified = False  # no tool call is accepted before the restrictions are confirmed
@@ -150,6 +153,16 @@ class CodexServer:
         await self.start()
         return await self._call(method, params or {}, timeout)
 
+    def open_turn(self, thread_id: str, turn_id: str | None = None) -> None:
+        """Tool calls of this thread are accepted from now on."""
+        self._turns[thread_id] = turn_id
+
+    def end_turn(self, thread_id: str, turn_id: str | None) -> None:
+        """A call that arrives late must not act: the user may have pressed Stop."""
+        self._turns.pop(thread_id, None)
+        if turn_id:
+            self._over.append(turn_id)
+
     def cancel_tools(self, thread_id: str) -> None:
         for t in self._tools.get(thread_id, ()):
             t.cancel()
@@ -160,6 +173,7 @@ class CodexServer:
 
     async def _stop(self) -> None:
         self._verified = False
+        self._turns.clear()
         proc, self._proc = self._proc, None
         if proc and proc.returncode is None:
             with contextlib.suppress(ProcessLookupError):
@@ -234,7 +248,12 @@ class CodexServer:
 
     def _on_request(self, m: dict) -> None:
         if m["method"] == "item/tool/call" and self.on_tool_call and self._verified:
-            thread = m["params"].get("threadId", "")
+            thread, turn = m["params"].get("threadId", ""), m["params"].get("turnId")
+            if thread not in self._turns or turn in self._over or self._turns[thread] not in (None, turn):
+                log.warning("refused a tool call of a turn that is over")
+                self._spawn(self._reply({"id": m["id"], "result": {"success": False, "contentItems": [
+                    {"type": "inputText", "text": "The user stopped this request. Don't do anything more."}]}}))
+                return
             t = self._spawn(self._tool(m))
             running = self._tools.setdefault(thread, set())
             running.add(t)

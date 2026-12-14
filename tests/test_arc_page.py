@@ -22,7 +22,7 @@ class P:
 
 async def test_arc_page_and_fonts_served():
     from aiohttp.test_utils import TestClient, TestServer
-    client = TestClient(TestServer(create_app(P(), port=8765)))
+    client = TestClient(TestServer(create_app(P(), port=8765, key="k")), headers={"Host": "127.0.0.1:8765"})
     await client.start_server()
     r = await client.get("/arc")
     assert r.status == 200

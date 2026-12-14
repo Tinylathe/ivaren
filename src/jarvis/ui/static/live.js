@@ -108,7 +108,7 @@ function listen(render) {
   // Subscribe first, then restore history. Events during the fetch are replayed
   // only if newer than the snapshot. Partial replies aren't stored by the server.
   function connect() {
-    const ws = new WebSocket("ws://" + location.host + "/ws");
+    const ws = new WebSocket("ws://" + location.host + "/ws", ["jarvis", window.jarvisKey]);
     let queue = [];
     ws.onmessage = (m) => {
       const e = JSON.parse(m.data);
@@ -118,7 +118,11 @@ function listen(render) {
     ws.onopen = async () => {
       let snapshot;
       try {
-        const response = await fetch("/api/snapshot", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+        const response = await fetch("/api/snapshot", {
+          cache: "no-store",
+          headers: { "X-Jarvis-Key": window.jarvisKey },
+          signal: AbortSignal.timeout(8000),
+        });
         if (!response.ok) throw new Error();
         snapshot = await response.json();
       } catch {

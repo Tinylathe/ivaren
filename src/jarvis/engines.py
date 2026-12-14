@@ -192,7 +192,7 @@ class EngineSwitch:
             await asyncio.wait(list(self._closing), timeout=15)
 
 
-def build_hook(cfg, bus, confirmer: Callable):
+def build_hook(cfg, bus, confirmer: Callable, active: Callable[[], bool] | None = None):
     from jarvis.tools.hook import make_pre_tool_use_hook
     return make_pre_tool_use_hook(confirmer, home=Path.home(), cwd=cfg.paths.workspace, project=PROJECT_ROOT,
-                                  publish=bus.publish, protect=cfg.protect)
+                                  publish=bus.publish, protect=cfg.protect, active=active)

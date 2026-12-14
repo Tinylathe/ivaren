@@ -14,7 +14,7 @@ def test_duet_assets(page):
     assert re.search(r'<canvas[^>]+id="loop"[^>]+aria-hidden="true"', html)
     assert 'id="state"' in html
     assets = re.findall(r'(?:href|src)="([^"]+)"', html)
-    for shared in ("duet.css", "loop.js", "live.js"):
+    for shared in ("duet.css", "key.js", "loop.js", "live.js"):
         assert f"/static/{shared}" in assets
     for url in assets:
         assert url.startswith("/static/") and (STATIC / url.removeprefix("/static/")).is_file()
@@ -28,6 +28,7 @@ const assert = require("node:assert/strict");
 const elements = {};
 const document = {body: {dataset: {}}, getElementById: id => elements[id] ??= {}};
 const location = {host: "localhost"};
+const window = {jarvisKey: "k"};
 let socket, levels;
 class WebSocket {
   static OPEN = 1;

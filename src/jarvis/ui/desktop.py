@@ -44,6 +44,8 @@ class DesktopApp:
     def __init__(self, cfg) -> None:
         self.cfg = cfg
         self.ready = threading.Event()
+        from jarvis.ui.server import new_key
+        self.key = new_key()  # opens the local server to this app's own windows only
         self.assistant = None
         self.dash = self.pill = self.hud = None
         self.tray: Tray | None = None
@@ -186,7 +188,7 @@ class DesktopApp:
                     raise self.loop_thread.error
                 return 1
         url = f"http://127.0.0.1:{self.cfg.ui.port}"
-        self.dash = webview.create_window("Jarvis", url, width=1440, height=900, min_size=(1000, 640),
+        self.dash = webview.create_window("Jarvis", f"{url}/#{self.key}", width=1440, height=900, min_size=(1000, 640),
                                           hidden=not self.show_on_start, maximized=self.show_on_start,
                                           background_color="#201B2C")
         self._dash_shown = self.show_on_start
@@ -201,12 +203,12 @@ class DesktopApp:
                 x, y = screen.width - PILL_W - 24, screen.height - PILL_H - 64
             except Exception:
                 x = y = None
-            self.pill = webview.create_window("Jarvis pill", f"{url}/pill", width=PILL_W, height=PILL_H, x=x, y=y,
+            self.pill = webview.create_window("Jarvis pill", f"{url}/pill#{self.key}", width=PILL_W, height=PILL_H, x=x, y=y,
                                               frameless=True, on_top=True, easy_drag=True, resizable=False,
                                               focus=False, background_color="#281F35")
             self.pill.events.closing += lambda: self._quitting
         if self.cfg.hud.fullscreen_on_wake or self.cfg.hud.strip_while_working:
-            self.hud = webview.create_window("J.A.R.V.I.S.", f"{url}/arc", width=STRIP_W, height=STRIP_H,
+            self.hud = webview.create_window("J.A.R.V.I.S.", f"{url}/arc#{self.key}", width=STRIP_W, height=STRIP_H,
                                              frameless=True, on_top=True, focus=False, hidden=True, resizable=False,
                                              background_color="#281F35", js_api=_HudApi(self))
             self.hud.events.closing += lambda: self._quitting
@@ -214,6 +216,8 @@ class DesktopApp:
                          is_muted=lambda: bool(self.assistant and self.assistant.muted))
         self.tray.start()
         stop_watch = threading.Event()
+        from jarvis.single_instance import on_show_request
+        on_show_request(self.show_dashboard, stop_watch)  # Jarvis was started again: show the window
         self._start_hang_watch(stop_watch)
         try:
             webview.start(gui="edgechromium")

@@ -68,6 +68,7 @@ async def test_only_jarvis_tools_can_touch_the_pc(tmp_path):
             "environments": [], "approvalPolicy": "never", "sandbox": "read-only", "baseInstructions": "Be brief.",
             "dynamicTools": [{"type": "function", "name": "hello", "description": "d",
                               "inputSchema": {"type": "object", "properties": {}}}]})
+        server.open_turn(t["thread"]["id"])
         await server.request("turn/start", {"threadId": t["thread"]["id"], "environments": [],
                                             "input": [{"type": "text", "text": "hey", "text_elements": []}]})
         await asyncio.wait_for(done.wait(), 60)

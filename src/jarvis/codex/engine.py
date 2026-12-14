@@ -60,6 +60,7 @@ class CodexThread:
         self.set_tier(tier)
         self._q: asyncio.Queue = asyncio.Queue()
         self._turn: str | None = None
+        self._starting: asyncio.Task | None = None  # a turn that was stopped before Codex had named it
         self._lost = False  # the server stopped, so this thread must be loaded again
         server.listen(self._on)
 
@@ -73,15 +74,36 @@ class CodexThread:
             self._q.put_nowait((method, params))
 
     async def query(self, prompt: str) -> None:
+        if self._starting:
+            await asyncio.wait({self._starting}, timeout=15)
+            self._starting = None
         while not self._q.empty():
             self._q.get_nowait()
         if self._lost:
             await self.server.request("thread/resume", {"threadId": self.id, "excludeTurns": True})
             self._lost = False
-        r = await self.server.request("turn/start", {
+        self.server.open_turn(self.id)
+        start = asyncio.create_task(self.server.request("turn/start", {
             "threadId": self.id, "input": [{"type": "text", "text": prompt, "text_elements": []}],
-            "model": self.model, "effort": self.effort, "environments": []})
+            "model": self.model, "effort": self.effort, "environments": []}))
+        try:
+            r = await asyncio.shield(start)
+        except asyncio.CancelledError:  # stopped already, but Codex may still start it
+            self.server.end_turn(self.id, None)
+            self.server.cancel_tools(self.id)
+            self._starting = asyncio.create_task(self._stop_late(start))
+            raise
+        except BaseException:
+            self.server.end_turn(self.id, None)
+            raise
         self._turn = r["turn"]["id"]
+        self.server.open_turn(self.id, self._turn)
+
+    async def _stop_late(self, start: asyncio.Task) -> None:
+        with contextlib.suppress(Exception):
+            turn = (await start)["turn"]["id"]
+            self.server.end_turn(self.id, turn)
+            await self.server.request("turn/interrupt", {"threadId": self.id, "turnId": turn}, timeout=10)
 
     async def receive_response(self) -> AsyncIterator[tuple[str, dict]]:
         while self._turn:
@@ -93,16 +115,19 @@ class CodexThread:
             if turn != self._turn:
                 continue
             if method == "turn/completed":
+                self.server.end_turn(self.id, self._turn)
                 self._turn = None
             yield method, params
 
     async def interrupt(self) -> None:
+        self.server.end_turn(self.id, self._turn)
         self.server.cancel_tools(self.id)
         if self._turn:
             await self.server.request("turn/interrupt", {"threadId": self.id, "turnId": self._turn}, timeout=10)
 
     async def disconnect(self) -> None:
         self.server.unlisten(self._on)
+        self.server.end_turn(self.id, self._turn)
         self.server.cancel_tools(self.id)
         if self.server.running:
             await self.server.request("thread/unsubscribe", {"threadId": self.id}, timeout=10)

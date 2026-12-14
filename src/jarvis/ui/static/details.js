@@ -244,7 +244,8 @@ function renderDetails() {
 async function refreshDetails() {
   if (!panel.open || document.hidden || !session.online) return;
   try {
-    const s = await (await fetch("/api/snapshot", { cache: "no-store" })).json();
+    const headers = { "X-Jarvis-Key": window.jarvisKey };
+    const s = await (await fetch("/api/snapshot", { cache: "no-store", headers })).json();
     if (!panel.open) return;
     for (const key of ["memory", "nightly", "recent", "tier_mix", "latency"]) session[key] = s[key];
     memory();

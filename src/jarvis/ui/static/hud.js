@@ -22,7 +22,7 @@ async function act(action, value) {
   try {
     const r = await fetch("/api/action", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Jarvis-Key": window.jarvisKey },
       body: JSON.stringify({ action, value }),
     });
     if (r.ok && (await r.json()).ok) return true;

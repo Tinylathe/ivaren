@@ -44,7 +44,9 @@ async def print_events(bus) -> None:
             print(f"  ! {e.get('message')}", flush=True)
 
 
-CONFIRMER: dict = {}  # fn: Assistant.confirm once the assistant exists; stop_screen: ends a screen action
+# fn: Assistant.confirm and active: Assistant.active, once the assistant exists.
+# stop_screen ends a screen action; start_screen allows them again when a new request starts.
+CONFIRMER: dict = {}
 
 
 def build_jarvis_tools(cfg, bus, extra_tools=None) -> list:
@@ -55,7 +57,7 @@ def build_jarvis_tools(cfg, bus, extra_tools=None) -> list:
         from jarvis.computer.tools import ComputerTools
         computer = ComputerTools(Win32ScreenIO(), cfg.protect, Path.home(), publish=bus.publish,
                                  confirm_getter=lambda: CONFIRMER.get("fn"))
-        CONFIRMER["stop_screen"] = computer.stop
+        CONFIRMER["stop_screen"], CONFIRMER["start_screen"] = computer.stop, computer.begin_turn
         extra_tools += computer.mcp_tools()
     except Exception as e:  # no desktop session, missing pyautogui, ...
         log.warning("on-screen computer use unavailable: %s", e)
@@ -92,7 +94,7 @@ def build_responder(cfg, args, bus):
     index = ConversationIndex(cfg.paths.data / "conversations.db")
     rag = make_rag_search(cfg.paths.data / "rag", cfg.nightly.embed_model)
     tools = jarvis_tools(cfg, build_jarvis_tools(cfg, bus, make_memory_tools(vault, index, rag=rag)))
-    hook = build_hook(cfg, bus, lambda: CONFIRMER.get("fn"))
+    hook = build_hook(cfg, bus, lambda: CONFIRMER.get("fn"), active=lambda: CONFIRMER.get("active", lambda: False)())
     shared = Shared(cfg, bus, vault, tools, hook, build_tool_options(cfg, *create_jarvis_server(tools), hook))
     codex = CodexServer()
     switch = EngineSwitch(lambda mode: build_codex(shared, codex) if mode == CHATGPT else build_claude(shared, mode))
@@ -112,7 +114,7 @@ class _Dashboard:
         await self.runner.cleanup()
 
 
-async def start_dashboard(cfg, bus, assistant, mic, responder, on_window=None, connections=None):
+async def start_dashboard(cfg, bus, assistant, mic, responder, key, on_window=None, connections=None):
     import aiohttp
     from jarvis.claude.usage import UsageTracker
     from jarvis.memory.conversations import ConversationIndex
@@ -152,8 +154,7 @@ async def start_dashboard(cfg, bus, assistant, mic, responder, on_window=None, c
         voice_level=lambda: getattr(getattr(assistant, "speaker", None), "level", 0.0), notes=Notes(cfg.paths.vault),
         vitals=VitalsSampler(), time_offset_minutes=cfg.time_offset_minutes, on_window=on_window,
         connections=connections)
-    runner = await start_server(provider, cfg.ui.port)
-    print(f"Dashboard: http://127.0.0.1:{cfg.ui.port}", flush=True)
+    runner = await start_server(provider, cfg.ui.port, key)
     return _Dashboard(runner, asyncio.create_task(provider.run()))
 
 
@@ -217,7 +218,8 @@ async def amain(args, desktop=None) -> int:
         assistant.recall_lookup = recall_lookup
     elif hasattr(responder, "end"):
         assistant.on_conversation_end = responder.end
-    CONFIRMER["fn"] = assistant.confirm
+    CONFIRMER["fn"], CONFIRMER["active"] = assistant.confirm, assistant.active
+    assistant.on_turn_start = lambda: CONFIRMER.get("start_screen", lambda: None)()
     assistant.on_stop = lambda: CONFIRMER.get("stop_screen", lambda: None)()
     if connections:
         await connecting
@@ -234,11 +236,16 @@ async def amain(args, desktop=None) -> int:
 
     printer = asyncio.create_task(print_events(bus))
     dashboard = None
+    from jarvis.ui.server import new_key
+    key = desktop.key if desktop else new_key()
+    address = f"http://127.0.0.1:{cfg.ui.port}/#{key}"  # whoever has it controls Jarvis: shown in the console, never logged
     if cfg.ui.enabled and (args.serve or not args.no_ui):
         try:
-            dashboard = await start_dashboard(cfg, bus, assistant, mic, responder,
+            dashboard = await start_dashboard(cfg, bus, assistant, mic, responder, key,
                                               on_window=desktop.window_action if desktop else None,
                                               connections=connections)
+            if not desktop:
+                print(f"Dashboard: {address}", flush=True)
         except OSError as e:  # e.g. port already in use: keep the assistant running without the dashboard
             log.warning("dashboard unavailable: %s", e)
             print(f"Dashboard unavailable ({e.strerror or e}). Change [ui] port in config.toml.", flush=True)
@@ -249,7 +256,7 @@ async def amain(args, desktop=None) -> int:
                 desktop.show_dashboard()
             else:
                 import webbrowser
-                webbrowser.open(f"http://127.0.0.1:{cfg.ui.port}")
+                webbrowser.open(address)
             return "Dashboard's up."
         if cmd == "hide_dashboard":
             if desktop:
@@ -301,23 +308,6 @@ async def amain(args, desktop=None) -> int:
     return 0
 
 
-def _post_json(url: str, body: dict) -> bool:
-    import json
-    import urllib.request
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=3) as r:
-        return r.status == 200
-
-
-def show_running_dashboard(port: int, post=_post_json) -> bool:
-    """Second launch (desktop shortcut): bring up the running Jarvis's window instead of starting a copy."""
-    try:
-        return bool(post(f"http://127.0.0.1:{port}/api/action", {"action": "show_dashboard"}))
-    except Exception as e:
-        log.warning("could not reach the running Jarvis: %s", e)
-        return False
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(prog="jarvis")
     ap.add_argument("--config", type=Path, default=None)
@@ -343,9 +333,9 @@ def main() -> None:
     if removed:
         log.warning("removed from Jarvis's environment: %s", ", ".join(removed))
     if not args.simulate:  # simulations may run beside the real Jarvis
-        from jarvis.single_instance import acquire
+        from jarvis.single_instance import acquire, request_show
         if acquire() is None:
-            if show_running_dashboard(cfg.ui.port):
+            if request_show():
                 sys.exit(0)
             msg = "Jarvis is already running (see the tray icon); not starting a second copy."
             log.warning(msg)
