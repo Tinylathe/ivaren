@@ -1,0 +1,228 @@
+; Builds JarvisSetup.exe with Inno Setup 6 (free): installer\build.ps1
+; The wizard copies Jarvis into your own user folder (no administrator), then runs setup.ps1 with your choices.
+#ifndef Version
+  #define Version "0.0.0"
+#endif
+#ifndef Files
+  #error Run installer\build.ps1
+#endif
+
+[Setup]
+AppId={{6B0B6A34-52C5-4C5B-9C0F-6D4A2F1E7A11}
+AppName=Jarvis
+AppVersion={#Version}
+AppVerName=Jarvis {#Version}
+AppPublisherURL=https://github.com/yss-amr1/jarvis
+AppSupportURL=https://github.com/yss-amr1/jarvis/issues
+DefaultDirName={localappdata}\Programs\Jarvis
+PrivilegesRequired=lowest
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+DisableReadyPage=yes
+LicenseFile={#Files}\LICENSE
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+ExtraDiskSpaceRequired=3200000000
+OutputBaseFilename=JarvisSetup
+SetupIconFile={#Files}\assets\jarvis.ico
+UninstallDisplayIcon={app}\assets\jarvis.ico
+WizardStyle=modern
+Compression=lzma2
+SolidCompression=yes
+CloseApplications=no
+SetupLogging=yes
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+WelcomeLabel2=This installs Jarvis {#Version}, a voice assistant for your own PC.%n%nIt needs an internet connection and about 3 GB of space, and takes 5 to 15 minutes.
+SelectTasksLabel2=Choose what you want, then click Install.
+FinishedLabelNoIcons=Jarvis is installed.%n%nNext: connect ChatGPT or Claude in Jarvis's window, then say "Hey Jarvis" or type.
+FinishedLabel=Jarvis is installed.%n%nNext: connect ChatGPT or Claude in Jarvis's window, then say "Hey Jarvis" or type.
+
+[Tasks]
+Name: "desktopicon"; Description: "Put a Jarvis shortcut on my desktop"
+Name: "autostart"; Description: "Start Jarvis when I sign in to Windows"
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\src"
+
+[Files]
+Source: "{#Files}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Icons]
+Name: "{userprograms}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; IconFilename: "{app}\assets\jarvis.ico"
+
+[Run]
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; Description: "Open Jarvis now"; Flags: postinstall nowait skipifsilent; Check: SetupWorked
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\src"
+Type: filesandordirs; Name: "{app}\.venv"
+Type: filesandordirs; Name: "{app}\models"
+Type: dirifempty; Name: "{app}"
+
+[Code]
+var
+  CityPage: TInputQueryWizardPage;
+  NotesPage: TInputOptionWizardPage;
+  Worked: Boolean;
+  Skipped: String;
+
+function SetupWorked: Boolean;
+begin
+  Result := Worked;
+end;
+
+function ObsidianFound: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{localappdata}\Programs\Obsidian\Obsidian.exe')) or
+    FileExists(ExpandConstant('{localappdata}\Obsidian\Obsidian.exe')) or
+    FileExists(ExpandConstant('{commonpf64}\Obsidian\Obsidian.exe'));
+end;
+
+function ObsidianOpen: Boolean;
+var
+  Wmi: Variant;
+begin
+  try
+    Wmi := CreateOleObject('WbemScripting.SWbemLocator');
+    Wmi := Wmi.ConnectServer('.', 'root\cimv2');
+    Result := Wmi.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''Obsidian.exe''').Count > 0;
+  except
+    Result := False;
+  end;
+end;
+
+procedure InitializeWizard;
+var
+  Yes: String;
+begin
+  CityPage := CreateInputQueryPage(wpLicense, 'Your city', 'Jarvis can show the weather.',
+    'Type your city, or leave this empty. The weather comes from open-meteo.com, which receives the city''s name.');
+  CityPage.Add('City (optional):', False);
+
+  NotesPage := CreateInputOptionPage(CityPage.ID, 'Your notes', 'Would you like to see Jarvis''s notes in Obsidian?',
+    'Jarvis writes what it remembers as plain notes in a folder on this PC. Obsidian is a free app, made by ' +
+    'another company, that shows them nicely and links them together. Jarvis also works without it.', True, False);
+  if ObsidianFound then
+    Yes := 'Yes, add Jarvis''s notes to my Obsidian (recommended)'
+  else
+    Yes := 'Yes, install Obsidian and set it up for me (recommended)';
+  NotesPage.Add(Yes);
+  NotesPage.Add('No, thanks');
+  { A silent installation never adds Obsidian unless it is asked to: /OBSIDIAN=yes }
+  if WizardSilent and (CompareText(ExpandConstant('{param:OBSIDIAN|no}'), 'yes') <> 0) then
+    NotesPage.SelectedValueIndex := 1
+  else
+    NotesPage.SelectedValueIndex := 0;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = NotesPage.ID) and (NotesPage.SelectedValueIndex = 0) and not WizardSilent and ObsidianOpen then
+  begin
+    MsgBox('Obsidian is open. Please close it first, so that your notes can be added to it.', mbInformation, MB_OK);
+    Result := False;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\scripts\stop-jarvis.ps1')) then
+    Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\stop-jarvis.ps1') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+procedure ShowProgress(const S: String; const Error, FirstLine: Boolean);
+begin
+  Log(S);
+  if Copy(S, 1, 3) = '-> ' then
+  begin
+    WizardForm.StatusLabel.Caption := Copy(S, 4, Length(S)) + '...';
+    WizardForm.FilenameLabel.Caption := '';
+  end
+  else if Pos('Skipped (optional). ', S) = 1 then
+    Skipped := Skipped + #13#10#13#10 + Copy(S, 21, Length(S))
+  else if (Trim(S) <> '') and (Pos('[OK]', S) = 0) and (Length(S) < 200) then
+    WizardForm.FilenameLabel.Caption := Trim(S);
+end;
+
+procedure RunSetup;
+var
+  Options, City: String;
+  Code: Integer;
+  Again: Boolean;
+begin
+  Options := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoQuestions';
+  City := Trim(CityPage.Values[0]);
+  StringChangeEx(City, '"', '', True);
+  StringChangeEx(City, '\', '', True);
+  if (City <> '') and (City[1] <> '-') then
+    Options := Options + ' -City "' + City + '"';
+  if NotesPage.SelectedValueIndex = 0 then
+    Options := Options + ' -WithObsidian';
+  if not WizardIsTaskSelected('desktopicon') then
+    Options := Options + ' -NoShortcut';
+  if WizardIsTaskSelected('autostart') then
+    Options := Options + ' -Autostart';
+
+  WizardForm.ProgressGauge.Style := npbstMarquee;
+  repeat
+    Skipped := '';
+    Again := False;
+    if not ExecAndLogOutput('powershell.exe', Options, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code, @ShowProgress) then
+      Code := -1;
+    Worked := Code = 0;
+    if not Worked then
+      Again := SuppressibleMsgBox('Jarvis could not be set up completely. Most often the internet connection was interrupted.' + #13#10#13#10 +
+        'Try again? It continues where it stopped.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
+  until not Again;
+  WizardForm.ProgressGauge.Style := npbstNormal;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RunSetup;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID <> wpFinished then
+    Exit;
+  if not Worked then
+    WizardForm.FinishedLabel.Caption := 'Jarvis is not ready yet: a part of the setup did not finish.' + #13#10#13#10 +
+      'Check your internet connection and run JarvisSetup again. Details: ' + ExpandConstant('{log}')
+  else if Skipped <> '' then
+    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'Optional parts that were skipped:' + Skipped;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if Worked then
+    Result := 0
+  else
+    Result := 1;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Options: String;
+  Code: Integer;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  Options := '';
+  if SuppressibleMsgBox('Also delete Jarvis''s settings, its ChatGPT sign-in and its chat index?' + #13#10#13#10 +
+    'Your notes (the JarvisVault folder) and Obsidian stay in any case.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+    Options := ' -AlsoData';
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\uninstall.ps1') + '" -KeepFolder' + Options,
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
