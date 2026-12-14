@@ -1,4 +1,4 @@
-"""Per-user settings live outside the repo (%APPDATA%\Jarvis\config.toml) and are layered over the defaults."""
+r"""Per-user settings live outside the repo (%APPDATA%\Jarvis\config.toml) and are layered over the defaults."""
 from pathlib import Path
 
 from jarvis.config import load_config, user_config_path
