@@ -6,19 +6,40 @@ manage files, search the web and remember past conversations, with hard safety l
 
 Free and open source (MIT). Windows 10/11 only.
 
-## Install (no coding needed)
+## Install
 
-1. **Download:** on this page click the green **Code** button, then **Download ZIP**. Unzip it somewhere permanent,
-   e.g. `Documents\Jarvis` (not your Downloads folder, and not inside OneDrive if you can avoid it).
-2. **Double-click `Install-Jarvis.bat`.** If Windows shows "Windows protected your PC", click **More info, then
-   Run anyway**. The installer:
-   - installs Python 3.11 if you don't have it, and everything Jarvis needs (about 5-15 minutes, ~2.5 GB);
-   - downloads the voice models;
-   - asks which AI to use, your city (for the weather), and whether to start Jarvis with Windows;
-   - puts a **Jarvis** icon on your Desktop.
-3. **Double-click the Jarvis icon.** Say "Hey Jarvis, what's the weather?" or type in the **Chat** box.
+You need Windows 10 or 11, an internet connection and about 3 GB of space. It takes 5 to 15 minutes. Pick one way:
 
-To update later: download the new ZIP, unzip it over the old folder, and run `Install-Jarvis.bat` again.
+### Download the installer (no coding needed)
+
+1. Download **[JarvisSetup.exe](https://github.com/yss-amr1/jarvis/releases/latest/download/JarvisSetup.exe)** and open it.
+2. Windows may show "Windows protected your PC", because the installer has no paid certificate. Click **More info**,
+   then **Run anyway**. You can read everything it does: [installer/Jarvis.iss](installer/Jarvis.iss) and
+   [setup.ps1](setup.ps1).
+3. Answer its questions (city, Obsidian, start with Windows) and wait. At the end, Jarvis opens.
+
+### Or install from a terminal
+
+Open **PowerShell** and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/yss-amr1/jarvis/main/install.ps1 | iex
+```
+
+Both ways install Jarvis for you only, in `%LOCALAPPDATA%\Programs\Jarvis`, without administrator rights. They add what
+is missing: Python 3.11, the voice models and, on some PCs, Microsoft's C++ libraries (Windows then asks for permission).
+
+**To update**, do the same again: your settings, sign-in and memory stay.
+**To uninstall**, use Windows Settings > Apps > Jarvis. After a terminal install, run
+`powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Jarvis\scripts\uninstall.ps1"` (add `-AlsoData` to
+delete settings and the ChatGPT sign-in too), then delete the folder. Your notes are never deleted.
+
+### Your notes in Obsidian (optional)
+
+Jarvis writes what it remembers as plain Markdown notes in the `JarvisVault` folder of your user folder.
+[Obsidian](https://obsidian.md) is a free app that shows them nicely. Setup asks if you want it. If you say yes, it
+installs Obsidian, adds your notes to it, and leaves your other vaults alone. You can do it later too:
+`powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Jarvis\scripts\setup-obsidian.ps1"`.
 
 ### Connect ChatGPT or Claude
 
@@ -29,20 +50,21 @@ Jarvis starts using it. You can connect both and press **Use** to switch; the ne
 |---|---|---|
 | **ChatGPT** | a Free, Go, Plus or Pro plan | included in your plan; Free has a small limit that OpenAI can change |
 | **Claude** | a Claude Pro or Max plan | included in your plan |
-| **Anthropic API key** | a key from [console.anthropic.com](https://console.anthropic.com), entered in the installer | pay per use |
+| **Anthropic API key** | a key from [console.anthropic.com](https://console.anthropic.com), entered in the terminal setup | pay per use |
 
 Jarvis never sees your password. ChatGPT sign-in is done by OpenAI's [Codex](https://github.com/openai/codex) and uses
 your plan's Codex limits. Claude sign-in is done by Anthropic's Claude Code, in its own window, and is shared with
 Claude Code if you use it. With a plan, Jarvis never uses an API key, even if one is set on your PC, so it can't bill
 you unexpectedly. An API key you enter is stored as a Windows user environment variable (`JARVIS_ANTHROPIC_API_KEY`),
-never in Jarvis's files.
+never in Jarvis's files. To enter one, run `Install-Jarvis.bat` in Jarvis's folder and choose 3.
 
 Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance) ask developers of other apps to use API keys
 rather than Claude plans. If you want to be sure to stay within them, choose ChatGPT or an Anthropic API key.
 
 ### Optional: better speech recognition
 
-Paste a free [Groq](https://console.groq.com/keys) key during setup and your voice is transcribed by Groq's large
+Run `Install-Jarvis.bat` in Jarvis's folder (or use the terminal install) and paste a free
+[Groq](https://console.groq.com/keys) key: your voice is transcribed by Groq's large
 Whisper model (much better with accents, ~0.5 s). Without it, recognition runs fully on your PC.
 
 ## Using it
@@ -52,7 +74,7 @@ Whisper model (much better with accents, ~0.5 s). Without it, recognition runs f
 - **Type:** in the window's **Chat** panel. Enter sends, Shift+Enter adds a line, **New chat** starts over.
   Typed messages are answered in text only.
 - **On your screen:** ask "open the calculator and compute 12 times 7" and watch it work. To stop it at once, push
-  the mouse into the **top-left corner** of the screen or say "Hey Jarvis".
+  the mouse into the **top-left corner** of the screen, say "Hey Jarvis", or press **Stop** in its window.
 - **Model choice:** with Claude, a quick router picks Haiku, Sonnet or Opus per request; with ChatGPT, Jarvis uses
   one everyday model. Say "think hard" to force the best model, "quick answer" for the fastest.
 - **Memory:** "remember that I prefer metric units", "let's continue where we left off".
@@ -116,6 +138,7 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1      # same as the .bat (fl
 .venv\Scripts\python.exe -m jarvis                        # run (tray + window)
 .venv\Scripts\python.exe -m jarvis --no-ui --echo         # console; repeats what you say (no AI)
 .venv\Scripts\python.exe -m pytest                        # tests
+powershell -ExecutionPolicy Bypass -File installer\build.ps1     # JarvisSetup.exe (needs Inno Setup 6)
 ```
 
 Layout: `src/jarvis/assistant.py` (wake, listen, turn loop) · `connections.py` + `engines.py`
@@ -123,6 +146,9 @@ Layout: `src/jarvis/assistant.py` (wake, listen, turn loop) · `connections.py` 
 `tools/` (policy every tool call passes) · `computer/` (screen, mouse, keyboard, redaction) · `ui/` (dashboard,
 HUD, tray) · `memory/` + `nightly/` (Obsidian notes, optional local indexer with Ollama, run setup with
 `-WithNightly`).
+
+To release: raise the version in `pyproject.toml` and `src/jarvis/__init__.py`, commit, push a tag such as `v0.3.0`.
+GitHub then builds `JarvisSetup.exe`, installs it on a clean Windows machine as a test, and publishes it.
 
 Contributions welcome: open an issue first for larger changes.
 

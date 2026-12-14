@@ -27,4 +27,13 @@ the Claude login, which is shared with Claude Code on this PC. With either, Jarv
 even if one is set on your PC.
 API keys you enter in setup are stored as Windows user environment variables, never in Jarvis's files or logs.
 
+The installer works without administrator rights and only for your Windows user. What it downloads comes from
+python.org, PyPI, Hugging Face, Microsoft and (if you want Obsidian) the Obsidian project; it refuses a program that
+isn't signed by its maker. `JarvisSetup.exe` itself isn't signed, because certificates cost money: download it only from
+this repository's releases page, where GitHub builds it from the public code. For Obsidian, setup adds one entry to its
+list of vaults and keeps a copy of the list from before (`obsidian.json.before-jarvis`).
+
+**Stop** in Jarvis's window ends the reply, the speech and the typing on your screen at once, and counts as "no" to an
+open question. A program or command that has already started is not undone.
+
 Found a security problem? Please open a GitHub issue without exploit details, and we'll arrange a private channel.
