@@ -46,6 +46,23 @@ def _value(v) -> str:
     raise TypeError(f"unsupported TOML value: {type(v).__name__}")
 
 
+def _key(name: str) -> str:
+    escaped = re.escape(name)
+    return rf"""(?:{escaped}|"{escaped}"|'{escaped}')"""
+
+
+def _comment(line: str) -> str:
+    # A # inside a quoted string is part of the value.
+    for i, char in enumerate(line):
+        if char == "#":
+            try:
+                tomllib.loads(line[:i])
+            except tomllib.TOMLDecodeError:
+                continue
+            return line[len(line[:i].rstrip()):]
+    return ""
+
+
 def save_settings(path: Path, changes: dict[str, dict]) -> None:
     """Change only these settings ({section: {key: value}}); the others, and the user's comments, stay as they are."""
     try:
@@ -56,19 +73,20 @@ def save_settings(path: Path, changes: dict[str, dict]) -> None:
     lines = before.splitlines()
     for section, values in changes.items():
         wanted.setdefault(section, {}).update(values)
-        header = re.compile(rf"\s*\[\s*{re.escape(section)}\s*\]\s*(#.*)?$")
+        header = re.compile(rf"\s*\[\s*{_key(section)}\s*\]\s*(#.*)?$")
         start = next((i for i, s in enumerate(lines) if header.match(s)), None)
         if start is None:
             lines += ([""] if lines and lines[-1].strip() else []) + [f"[{section}]"]
             start = len(lines) - 1
         for key, value in values.items():
             end = next((i for i in range(start + 1, len(lines)) if re.match(r"\s*\[", lines[i])), len(lines))
-            at = next((i for i in range(start + 1, end) if re.match(rf"\s*{re.escape(key)}\s*=", lines[i])), None)
+            at = next((i for i in range(start + 1, end) if re.match(rf"\s*{_key(key)}\s*=", lines[i])), None)
             new = f"{key} = {_value(value)}"
             if at is None:
                 lines.insert(start + 1, new)
             else:
-                lines[at] = new
+                prefix = lines[at].split("=", 1)[0]
+                lines[at] = f"{prefix}= {_value(value)}" + _comment(lines[at])
     text = "\n".join(lines) + "\n"
     try:
         unchanged_else = tomllib.loads(text) == wanted

@@ -176,18 +176,15 @@ if (-not $NoQuestions) {
     }
 
     Write-Host ""
-    Write-Host "Better speech recognition (optional): a free Groq API key from https://console.groq.com/keys" -ForegroundColor Yellow
-    Write-Host "  Your voice clips are then transcribed by Groq. Leave empty to keep everything on this PC."
-    $groq = Read-Secret "Groq key (or just press Enter)"
-    if ($groq -like "gsk_*") {
-        [Environment]::SetEnvironmentVariable("GROQ_API_KEY", $groq, "User")
-        Invoke-Step "Use Groq for speech recognition" { & $Py -m jarvis.setup_user --cloud-speech groq }
-    } elseif ([Environment]::GetEnvironmentVariable("GROQ_API_KEY", "User")) {
-        # A key that is already on this PC may be there for another program: it is never used without a yes.
-        $use = (Ask "There is already a Groq key on this PC. Let Jarvis send your voice clips to Groq with it? (y/n)" "n") -match "^(y|yes|o|oui)$"
-        Invoke-Step "Save your speech setting" { & $Py -m jarvis.setup_user --cloud-speech $(if ($use) { "groq" } else { "off" }) }
+    Write-Host "Speech recognition runs on this PC by default. Groq is optional and needs a key from https://console.groq.com/keys"
+    $use = (Ask "Send your voice clips to Groq for transcription? (y/n)" "n") -match "^(y|yes|o|oui)$"
+    if ($use -and -not [Environment]::GetEnvironmentVariable("GROQ_API_KEY", "User")) {
+        $groq = Read-Secret "Groq key (or press Enter to stay local)"
+        $use = $groq -like "gsk_?*"
+        if ($use) { [Environment]::SetEnvironmentVariable("GROQ_API_KEY", $groq, "User") }
+        Remove-Variable groq
     }
-    Remove-Variable groq
+    Invoke-Step "Save your speech setting" { & $Py -m jarvis.setup_user --cloud-speech $(if ($use) { "groq" } else { "off" }) }
 
     Write-Host ""
     if (-not $City) { $City = Ask "Your city, for the weather panel (or Enter to skip)" }

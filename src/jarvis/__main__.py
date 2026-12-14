@@ -14,11 +14,21 @@ from jarvis.config import load_config
 log = logging.getLogger("jarvis")
 
 
+class DiagnosticFormatter(logging.Formatter):
+    """Keep request data, exception messages and third-party log output off disk."""
+
+    def format(self, record):
+        event = f"{record.module}.{record.funcName}:{record.lineno}"
+        if record.exc_info:
+            event += f" {record.exc_info[0].__name__}"
+        return f"{self.formatTime(record)} {record.levelname} {event}"
+
+
 def setup_logging(cfg, verbose: bool) -> None:
     cfg.paths.logs.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     fh = logging.FileHandler(cfg.paths.logs / "jarvis.log", encoding="utf-8")
-    fh.setFormatter(fmt)
+    fh.setFormatter(DiagnosticFormatter())
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
     root.addHandler(fh)

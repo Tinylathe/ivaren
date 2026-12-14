@@ -282,9 +282,8 @@ class Assistant:
         text = (await self.transcriber.transcribe(audio)).strip()
         if self._stop.is_set() or self.muted:
             return None
-        # People share this log when they report a problem. What was said is only in logs/requests.jsonl, or here with -v.
+        # People share this log when they report a problem. What was said is only in logs/requests.jsonl.
         log.info("heard %d characters", len(text))
-        log.debug("heard: %r", text)
         self.bus.publish("transcript", text=text)
         has_prefix, rest = strip_wake_prefix(text)
         if require_prefix and not has_prefix:
