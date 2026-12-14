@@ -28,6 +28,7 @@ class Speaker:
         self._stop = threading.Event()
         self.speaking = False
         self.playing = False
+        self.level = 0.0  # loudness of what is playing now, 0..1, for the window's animation
         self._queue: asyncio.Queue | None = None
 
     def synth(self, text: str) -> np.ndarray:
@@ -45,10 +46,15 @@ class Speaker:
             return not self._stop.is_set()
         import sounddevice as sd
         with sd.OutputStream(samplerate=self.sample_rate, channels=1, dtype="float32", device=self.device) as out:
-            for i in range(0, len(audio), BLOCK):
-                if self._stop.is_set():
-                    return False
-                out.write(audio[i:i + BLOCK].reshape(-1, 1))
+            try:
+                for i in range(0, len(audio), BLOCK):
+                    if self._stop.is_set():
+                        return False
+                    block = audio[i:i + BLOCK]
+                    self.level = float(min(1.0, np.sqrt(np.mean(block ** 2)) * 4))
+                    out.write(block.reshape(-1, 1))
+            finally:
+                self.level = 0.0
         return not self._stop.is_set()
 
     async def speak(self, sentences: AsyncIterator[str]) -> bool:
@@ -98,6 +104,7 @@ class Speaker:
     async def say_now(self, text: str) -> None:
         """Speak one line immediately (used for confirmations while a reply is in progress)."""
         loop = asyncio.get_running_loop()
+        self._stop.clear()  # an earlier stop must not silence this question
         audio = await loop.run_in_executor(None, self.synth, text)
         self.playing = True
         try:

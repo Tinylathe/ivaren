@@ -44,6 +44,8 @@ class DesktopApp:
     def __init__(self, cfg) -> None:
         self.cfg = cfg
         self.ready = threading.Event()
+        from jarvis.ui.server import new_key
+        self.key = new_key()  # opens the local server to this app's own windows only
         self.assistant = None
         self.dash = self.pill = self.hud = None
         self.tray: Tray | None = None
@@ -53,6 +55,8 @@ class DesktopApp:
         from jarvis.ui.hud_controller import HudController
         self.hud_ctl = HudController(cfg.hud)
         self._hud_lock = threading.Lock()
+        self._dash_shown = False
+        self._dash_lock = threading.Lock()
 
     # -- called from the asyncio thread ------------------------------------
     def attach(self, assistant) -> None:
@@ -83,6 +87,7 @@ class DesktopApp:
             import webview
             if mode == "hidden":
                 w.hide()
+                w.evaluate_js("window.jarvisMode && window.jarvisMode('hidden')")  # stops its animation
                 return
             screens = webview.screens
             sc = screens[self.cfg.hud.monitor] if self.cfg.hud.monitor < len(screens) else screens[0]
@@ -108,16 +113,32 @@ class DesktopApp:
         (self.show_dashboard if name == "show_dashboard" else self.hide_dashboard)()
 
     # -- window control (thread-safe pywebview calls) ------------------------
+    def _dash_visibility(self, shown: bool | None = None) -> None:
+        """Pause the window's animation while nobody can see it: it would run all day otherwise."""
+        if shown is not None:
+            self._dash_shown = shown
+
+        def tell():
+            with self._dash_lock:
+                try:
+                    self.dash.evaluate_js(f"window.jarvisShown && window.jarvisShown({str(self._dash_shown).lower()})")
+                except Exception as e:
+                    log.debug("window visibility: %s", e)
+        # its own thread: this can be called from the window thread, which evaluate_js needs
+        threading.Thread(target=tell, name="dash-visibility", daemon=True).start()
+
     def show_dashboard(self) -> None:
         if self.dash:
             self.dash.show()
             self.dash.maximize()  # big window: the chat needs the room
+            self._dash_visibility(True)
         if self.pill:
             self.pill.hide()
 
     def hide_dashboard(self) -> None:
         if self.dash:
             self.dash.hide()
+            self._dash_visibility(False)
         if self.pill and self.cfg.ui.pill:
             self.pill.show()
 
@@ -167,29 +188,36 @@ class DesktopApp:
                     raise self.loop_thread.error
                 return 1
         url = f"http://127.0.0.1:{self.cfg.ui.port}"
-        self.dash = webview.create_window("Jarvis", url, width=1440, height=900, min_size=(1000, 640),
+        self.dash = webview.create_window("Jarvis", f"{url}/#{self.key}", width=1440, height=900, min_size=(1000, 640),
                                           hidden=not self.show_on_start, maximized=self.show_on_start,
-                                          background_color="#050B10")
+                                          background_color="#201B2C")
+        self._dash_shown = self.show_on_start
         self.dash.events.closing += self._on_dash_closing
+        self.dash.events.loaded += lambda: self._dash_visibility()
+        self.dash.events.minimized += lambda: self._dash_visibility(False)
+        self.dash.events.restored += lambda: self._dash_visibility(True)
+        self.dash.events.maximized += lambda: self._dash_visibility(True)
         if self.cfg.ui.pill:
             try:
                 screen = webview.screens[0]
                 x, y = screen.width - PILL_W - 24, screen.height - PILL_H - 64
             except Exception:
                 x = y = None
-            self.pill = webview.create_window("Jarvis pill", f"{url}/pill", width=PILL_W, height=PILL_H, x=x, y=y,
+            self.pill = webview.create_window("Jarvis pill", f"{url}/pill#{self.key}", width=PILL_W, height=PILL_H, x=x, y=y,
                                               frameless=True, on_top=True, easy_drag=True, resizable=False,
-                                              focus=False, background_color="#050B10")
+                                              focus=False, background_color="#281F35")
             self.pill.events.closing += lambda: self._quitting
         if self.cfg.hud.fullscreen_on_wake or self.cfg.hud.strip_while_working:
-            self.hud = webview.create_window("J.A.R.V.I.S.", f"{url}/arc", width=STRIP_W, height=STRIP_H,
+            self.hud = webview.create_window("J.A.R.V.I.S.", f"{url}/arc#{self.key}", width=STRIP_W, height=STRIP_H,
                                              frameless=True, on_top=True, focus=False, hidden=True, resizable=False,
-                                             background_color="#02070C", js_api=_HudApi(self))
+                                             background_color="#281F35", js_api=_HudApi(self))
             self.hud.events.closing += lambda: self._quitting
         self.tray = Tray(on_show=self.show_dashboard, on_toggle_mute=self.toggle_mute, on_quit=self.quit,
                          is_muted=lambda: bool(self.assistant and self.assistant.muted))
         self.tray.start()
         stop_watch = threading.Event()
+        from jarvis.single_instance import on_show_request
+        on_show_request(self.show_dashboard, stop_watch)  # Jarvis was started again: show the window
         self._start_hang_watch(stop_watch)
         try:
             webview.start(gui="edgechromium")

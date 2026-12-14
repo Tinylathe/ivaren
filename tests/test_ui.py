@@ -1,10 +1,12 @@
 import asyncio
 import json
 
+import pytest
+from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 
 from jarvis.ui.data import WeatherCache, parse_open_meteo, request_stats
-from jarvis.ui.server import create_app
+from jarvis.ui.server import create_app, new_key
 from jarvis.ui.vitals import VitalsSampler
 
 METEO = {
@@ -70,8 +72,12 @@ class Provider:
         pass
 
 
+KEY = new_key()
+OURS = {"Host": "127.0.0.1:8765", "X-Jarvis-Key": KEY}
+
+
 async def client_for(provider):
-    c = TestClient(TestServer(create_app(provider, port=8765)))
+    c = TestClient(TestServer(create_app(provider, port=8765, key=KEY)))
     await c.start_server()
     return c
 
@@ -79,7 +85,7 @@ async def client_for(provider):
 async def test_snapshot_endpoint_json():
     c = await client_for(Provider())
     try:
-        r = await c.get("/api/snapshot", headers={"Host": "127.0.0.1:8765"})
+        r = await c.get("/api/snapshot", headers=OURS)
         assert r.status == 200 and (await r.json())["state"] == "idle"
         page = await c.get("/", headers={"Host": "localhost:8765"})
         assert page.status == 200 and "<html" in (await page.text()).lower()
@@ -87,10 +93,11 @@ async def test_snapshot_endpoint_json():
         await c.close()
 
 
-async def test_rejects_foreign_host_header():
+@pytest.mark.parametrize("host", ["evil.example:8765", "127.0.0.1:9999", "127.0.0.1:8765.evil.example"])
+async def test_rejects_foreign_host_header(host):
     c = await client_for(Provider())
     try:
-        r = await c.get("/api/snapshot", headers={"Host": "evil.example:8765"})
+        r = await c.get("/api/snapshot", headers={**OURS, "Host": host})
         assert r.status == 403
     finally:
         await c.close()
@@ -100,9 +107,9 @@ async def test_action_mute_calls_provider():
     p = Provider()
     c = await client_for(p)
     try:
-        r = await c.post("/api/action", json={"action": "mute"}, headers={"Host": "127.0.0.1:8765"})
+        r = await c.post("/api/action", json={"action": "mute"}, headers=OURS)
         assert r.status == 200 and p.actions == [("mute", None)]
-        bad = await c.post("/api/action", json={"action": "format_disk"}, headers={"Host": "127.0.0.1:8765"})
+        bad = await c.post("/api/action", json={"action": "format_disk"}, headers=OURS)
         assert bad.status == 400
     finally:
         await c.close()
@@ -112,13 +119,34 @@ async def test_ws_pushes_events():
     p = Provider()
     c = await client_for(p)
     try:
-        ws = await c.ws_connect("/ws", headers={"Host": "127.0.0.1:8765"})
+        ws = await c.ws_connect("/ws", headers={"Host": "127.0.0.1:8765"}, protocols=("jarvis", KEY))
         await p.queue.put({"kind": "state", "state": "listening"})
         msg = await asyncio.wait_for(ws.receive_json(), 2)
         while msg.get("kind") != "state":
             msg = await asyncio.wait_for(ws.receive_json(), 2)
         assert msg["state"] == "listening"
         await ws.close()
+    finally:
+        await c.close()
+
+
+async def test_other_programs_on_the_pc_get_nothing():
+    """Any local program can connect, so the address alone must not be enough."""
+    p = Provider()
+    c = await client_for(p)
+    host = {"Host": "127.0.0.1:8765"}
+    try:
+        for headers in (host, {**host, "X-Jarvis-Key": "guess"}, {**host, "X-Jarvis-Key": ""}):
+            assert (await c.get("/api/snapshot", headers=headers)).status == 401
+            assert (await c.post("/api/action", json={"action": "chat", "value": "hi"}, headers=headers)).status == 401
+        assert (await c.get(f"/api/snapshot?k={KEY}", headers=host)).status == 401  # addresses end up in logs
+        for protocols in ((), ("jarvis",), ("jarvis", "guess")):
+            with pytest.raises(WSServerHandshakeError):
+                await c.ws_connect("/ws", headers=host, protocols=protocols)
+        assert p.actions == []
+        page = await c.get("/", headers=host)
+        assert KEY not in await page.text()
+        assert page.headers["X-Frame-Options"] == "DENY" and "frame-ancestors" in page.headers["Content-Security-Policy"]
     finally:
         await c.close()
 
@@ -136,12 +164,12 @@ async def test_provider_snapshot_shape(tmp_path):
     p = DashboardProvider(bus=bus, assistant=A(), requests_path=tmp_path / "requests.jsonl",
                           nightly_path=tmp_path / "nightly_status.json", usage=lambda: {"five_hour": {"used_pct": 40}},
                           memory=lambda: {"conversations": [], "rag": {"items": 0}}, weather=None,
-                          mic_level=lambda: 0.2, palette="cyan")
+                          mic_level=lambda: 0.2)
     bus.publish("transcript", text="hello")
     bus.publish("reply_done", text="Hi there.")
     snap = p.snapshot()
     assert snap["state"] == "idle" and snap["tier_mix"] == {"simple": 1} and snap["nightly"]["done"] == 3
-    assert snap["usage"]["five_hour"]["used_pct"] == 40 and snap["palette"] == "cyan"
+    assert snap["usage"]["five_hour"]["used_pct"] == 40
     assert [e["kind"] for e in snap["log"]][-2:] == ["transcript", "reply_done"]
     assert await p.action("mute") and p.assistant.muted is True
-    assert await p.action("palette", "ember") and p.snapshot()["palette"] == "ember"
+    assert not await p.action("open_notes")  # no notes folder was given

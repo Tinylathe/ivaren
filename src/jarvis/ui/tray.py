@@ -6,20 +6,26 @@ from typing import Callable
 from PIL import Image, ImageDraw
 
 STATE_COLORS = {
-    "idle": (120, 140, 150), "listening": (34, 211, 238), "followup": (34, 211, 238),
-    "thinking": (217, 119, 6), "speaking": (34, 197, 94), "muted": (239, 68, 68), "lost": (239, 68, 68),
+    "idle": (212, 182, 255), "listening": (255, 188, 148), "followup": (255, 188, 148),
+    "thinking": (255, 144, 182), "speaking": (255, 234, 164),
+    "muted": (155, 146, 163), "lost": (255, 123, 111),
 }
 
 
 def make_icon(state: str) -> Image.Image:
     color = STATE_COLORS.get(state, STATE_COLORS["idle"])
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    img = Image.new("RGBA", (64, 64))
     d = ImageDraw.Draw(img)
-    d.ellipse((4, 4, 60, 60), outline=color + (255,), width=5)
-    d.ellipse((18, 18, 46, 46), fill=color + (255,))
+    d.ellipse((0, 0, 63, 63), fill="#201b2c")
+    ring = Image.new("RGBA", img.size)
+    ImageDraw.Draw(ring).ellipse((11, 5, 52, 58), outline=color, width=6)
+    for angle in (0, 60, 120):
+        img.alpha_composite(ring.rotate(angle, resample=Image.Resampling.BICUBIC))
+    for x, height in ((24, 5), (32, 10), (40, 5)):
+        d.line((x, 32 - height, x, 32 + height), fill=color, width=4)
     if state == "lost":
-        d.ellipse((42, 0, 63, 21), fill=(255, 255, 255, 255))  # 'mic lost' badge
-        d.line((47, 10, 58, 10), fill=color + (255,), width=4)
+        d.ellipse((42, 0, 63, 21), fill="white")
+        d.line((47, 10, 58, 10), fill="#8c2330", width=4)
     return img
 
 

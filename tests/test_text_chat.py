@@ -1,6 +1,8 @@
 """Typed chat from the dashboard: same Claude turn, text reply only (no voice), one ongoing conversation."""
 from fakes import wait_until
+from jarvis.assistant import Conversation
 from jarvis.config import HudCfg
+from jarvis.events import EventBus
 from jarvis.ui.hud_controller import HudController
 from test_assistant import make, running
 
@@ -27,6 +29,22 @@ async def test_typed_messages_continue_one_conversation():
         a.submit_text("two")
         await wait_until(lambda: len(resp.calls) == 2)
     assert resp.calls[0][1] == resp.calls[1][1]
+
+
+async def test_switching_the_ai_waits_for_the_running_reply():
+    a = make([], [], [])[0]
+    a._chat = Conversation()
+
+    async def switch_midway(conv, text, voice):
+        a.switch_chat()
+        conv.turns.append((text, "done"))
+        a.bus.publish("reply_done", text="done")
+        assert a._chat is conv
+        return False
+    a._run_turn = switch_midway
+    await a._turn(a._chat, "hi", voice=False)
+    kinds = [k for k, _ in a.bus.events]
+    assert kinds == ["reply_done", "conversation_end", "chat_switched"] and a._chat is None
 
 
 async def test_new_chat_starts_a_new_conversation():
@@ -56,7 +74,7 @@ async def test_chat_action_validated_and_forwarded():
         def submit_text(self, t): got.append(t)
         def new_chat(self): got.append("<new>")
     p = UiProvider.__new__(UiProvider)
-    p.assistant, p.on_window = A(), None
+    p.assistant, p.on_window, p.bus = A(), None, EventBus()
     assert await p.action("chat", "  hello  ") is True
     assert await p.action("chat", "   ") is False
     assert await p.action("chat", "x" * 5000) is False
@@ -69,8 +87,17 @@ def test_server_accepts_chat_actions():
     assert {"chat", "new_chat"} <= ACTIONS
 
 
-def test_second_launch_asks_running_jarvis_to_show_dashboard():
-    from jarvis.__main__ import show_running_dashboard
-    sent = []
-    assert show_running_dashboard(8765, post=lambda url, body: sent.append((url, body)) or True) is True
-    assert sent == [("http://127.0.0.1:8765/api/action", {"action": "show_dashboard"})]
+def test_second_launch_asks_running_jarvis_to_show_its_window():
+    import os
+    import threading
+
+    from jarvis.single_instance import on_show_request, request_show
+    name, shown, stop = f"Local\\JarvisTest{os.getpid()}", threading.Event(), threading.Event()
+    assert request_show(name) is False  # nothing is running
+    t = on_show_request(shown.set, stop, name)
+    try:
+        assert request_show(name) is True and shown.wait(3)
+    finally:
+        stop.set()
+        t.join(3)
+    assert request_show(name) is False

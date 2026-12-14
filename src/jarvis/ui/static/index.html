@@ -1,106 +1,190 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jarvis</title>
-<link rel="stylesheet" href="/static/hud.css">
-</head>
-<body data-palette="cyan" data-state="idle">
-<header>
-  <div class="brand"><b>JARVIS</b><span>PERSONAL ASSISTANT / LOCAL NODE</span></div>
-  <div class="status-chip" id="state-chip">idle</div>
-  <button class="icon-btn" id="mute-btn" type="button">MUTE</button>
-  <div class="spacer"></div>
-  <div class="palette" role="group" aria-label="Palette">PALETTE
-    <button type="button" data-p="cyan">CYAN</button><button type="button" data-p="blue">BLUE</button>
-    <button type="button" data-p="ember">EMBER</button><button type="button" data-p="ice">ICE</button>
-  </div>
-  <div class="clock"><b id="clock">--:--:--</b><span id="date">—</span></div>
-</header>
-
-<main>
-  <section class="col">
-    <div class="panel">
-      <h2><small>ENV.01</small> Local conditions <span class="tag" id="wx-tag">—</span></h2>
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div class="big" id="wx-temp">--<sup>°C</sup></div>
-        <div style="text-align:right"><b id="wx-label" style="font:500 12px var(--mono);letter-spacing:.12em">—</b><br><span class="muted" id="wx-cond">—</span></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Jarvis</title>
+    <link rel="stylesheet" href="/static/duet.css" />
+    <link rel="stylesheet" href="/static/hud.css" />
+    <script defer src="/static/key.js"></script>
+    <script defer src="/static/loop.js"></script>
+    <script defer src="/static/live.js"></script>
+    <script defer src="/static/details.js"></script>
+    <script defer src="/static/hud.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <section class="stage" aria-label="Voice">
+        <header>
+          <svg class="badge" viewBox="-32 -32 64 64" aria-hidden="true" fill="none" stroke-width="3">
+            <ellipse rx="18" ry="28" transform="rotate(0)" stroke="#ffb08c" />
+            <ellipse rx="18" ry="28" transform="rotate(30)" stroke="#ffb08c" />
+            <ellipse rx="18" ry="28" transform="rotate(60)" stroke="#ffb08c" />
+            <ellipse rx="18" ry="28" transform="rotate(90)" stroke="#d6b3ff" />
+            <ellipse rx="18" ry="28" transform="rotate(120)" stroke="#d6b3ff" />
+            <ellipse rx="18" ry="28" transform="rotate(150)" stroke="#d6b3ff" />
+          </svg>
+          <h1>Jarvis</h1>
+          <button id="provider" hidden>
+            <span></span>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+        </header>
+        <div class="center">
+          <canvas id="loop" aria-hidden="true"></canvas>
+          <h2 id="state" aria-live="polite" aria-atomic="true"></h2>
+          <p id="hint"></p>
+        </div>
+        <div class="controls">
+          <button id="mute-btn" class="mic">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3" /></svg
+            ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d="M3 3l18 18M9 5a3 3 0 0 1 6 0v6M9 10v2a3 3 0 0 0 4.5 2.6M5 11v1a7 7 0 0 0 11 5.7M19 14v-3M12 19v3"
+              />
+            </svg>
+            <span>Mute mic</span>
+          </button>
+          <button class="stop" hidden>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6h12v12H6Z" /></svg>
+            Stop
+          </button>
+        </div>
+      </section>
+      <section class="captions" aria-label="Chat">
+        <header>
+          <button id="new-chat">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+            New chat
+          </button>
+          <button id="details" aria-haspopup="dialog">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7ZM13 15h4v4h-4Z" />
+            </svg>
+            Details
+          </button>
+        </header>
+        <div id="thread" class="thread" role="region" aria-label="Conversation" tabindex="0">
+          <button id="earlier" class="earlier" aria-controls="past" aria-expanded="false" hidden>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 12a9 9 0 1 0 2-6L3 9m0-5v5h5m4-2v6l4 2" />
+            </svg>
+            <span></span>
+          </button>
+          <div class="past" id="past" hidden></div>
+          <div id="empty" class="empty">
+            <h2>New chat</h2>
+            <p>Say “Hey Jarvis” or type a message.</p>
+          </div>
+          <div id="latest"></div>
+        </div>
+        <div id="alert" class="alert" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M12 3 1.8 21h20.4ZM12 10v4m0 3v.2" /></svg
+          ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 18 5 5m0 10V5h10" /></svg>
+          <div role="alert">
+            <b id="question" tabindex="0"></b>
+            <p id="advice"></p>
+          </div>
+          <button id="decline">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6h12v12H6Z" /></svg>
+            No, stop
+          </button>
+        </div>
+        <form class="type" id="chat-form">
+          <textarea
+            aria-label="Message Jarvis"
+            id="chat-input"
+            maxlength="4000"
+            rows="1"
+            placeholder="Message Jarvis…"
+            title="Enter to send, Shift+Enter for a new line"
+          ></textarea>
+          <button type="submit" class="send" aria-label="Send message">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></svg>
+          </button>
+        </form>
+      </section>
+    </main>
+    <main id="account" aria-labelledby="account-title" hidden>
+      <div class="account">
+        <div class="intro">
+          <svg class="badge" viewBox="-32 -32 64 64" aria-hidden="true" fill="none" stroke-width="3">
+            <ellipse rx="18" ry="28" transform="rotate(0)" stroke="#ffb08c" />
+            <ellipse rx="18" ry="28" transform="rotate(30)" stroke="#ffb08c" />
+            <ellipse rx="18" ry="28" transform="rotate(60)" stroke="#ffb08c" />
+            <ellipse rx="18" ry="28" transform="rotate(90)" stroke="#d6b3ff" />
+            <ellipse rx="18" ry="28" transform="rotate(120)" stroke="#d6b3ff" />
+            <ellipse rx="18" ry="28" transform="rotate(150)" stroke="#d6b3ff" />
+          </svg>
+          <h1 id="account-title" tabindex="-1"></h1>
+          <p id="explain"></p>
+        </div>
+        <div>
+          <div id="choices" class="choices" aria-live="polite"></div>
+          <p class="privacy">
+            Your requests and any files or screenshots Jarvis reads go to the AI you choose. Jarvis never sees your
+            password.
+          </p>
+          <button id="back" class="return">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7 7-7-7 7-7" /></svg>
+            Back to chat
+          </button>
+          <button id="check" class="return">Check again</button>
+        </div>
       </div>
-      <div class="kv">
-        <div><span>Wind</span><b id="wx-wind">—</b></div>
-        <div><span>Humidity</span><b id="wx-hum">—</b></div>
-        <div><span>Updated</span><b id="wx-upd">—</b></div>
+    </main>
+    <div id="error" role="alert"></div>
+    <div id="announce" class="sr" role="status"></div>
+    <dialog id="panel" aria-labelledby="panel-title">
+      <header>
+        <h2 id="panel-title">Details</h2>
+        <button id="close" aria-label="Close" autofocus>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></svg>
+        </button>
+      </header>
+      <div class="scroll" tabindex="0" role="region" aria-label="Details">
+        <h3 id="usage-title">Usage</h3>
+        <div id="usage" class="usage"></div>
+        <h3>Recent conversations</h3>
+        <div id="recent"></div>
+        <button id="notes" hidden></button>
+        <p id="notes-path"></p>
+        <div id="notes-error" role="alert"></div>
+        <section id="weather"></section>
+        <h3>This computer</h3>
+        <div class="pair">
+          <span id="greeting"></span>
+          <time id="clock"></time>
+        </div>
+        <div id="cpu"></div>
+        <div id="vitals" class="vitals"></div>
+        <h3>Memory</h3>
+        <div id="memory"></div>
+        <details>
+          <summary>Request history</summary>
+          <div id="stats" tabindex="0" role="region" aria-label="Request history"></div>
+        </details>
+        <h3>Activity</h3>
+        <div id="log"></div>
       </div>
-      <div class="hours" id="wx-hours"></div>
-    </div>
-
-    <div class="panel grow">
-      <h2><small>SYS.02</small> PC vitals <span class="tag" id="bat-tag">—</span></h2>
-      <div class="meter"><div class="row"><span>CPU</span><b id="cpu-val">—</b></div>
-        <div class="spark" id="cpu-spark"><svg viewBox="0 0 300 48" preserveAspectRatio="none" aria-label="CPU history"></svg></div></div>
-      <div class="meter"><div class="row"><span>Memory</span><b id="ram-val">—</b></div><div class="bar" id="ram-bar"></div></div>
-      <div class="meter"><div class="row"><span>Disk C:</span><b id="disk-val">—</b></div><div class="bar" id="disk-bar"></div></div>
-      <div class="meter"><div class="row"><span>Network</span><b id="net-val">—</b></div></div>
-      <table class="procs" aria-label="Top processes"><tbody id="procs"></tbody></table>
-    </div>
-  </section>
-
-  <section class="col center">
-    <div class="greeting"><h1 id="greet">Good evening, <em>sir.</em></h1><p id="sub">Systems nominal.</p></div>
-    <div class="core">
-      <svg viewBox="0 0 400 400" aria-hidden="true">
-        <g class="spin"><circle cx="200" cy="200" r="190" fill="none" stroke="var(--line-2)" stroke-width="1"/>
-          <circle cx="200" cy="200" r="182" fill="none" stroke="var(--accent-dim)" stroke-width="6" stroke-dasharray="2 10"/></g>
-        <g class="spin rev"><circle cx="200" cy="200" r="160" fill="none" stroke="var(--accent)" stroke-width="18" stroke-dasharray="60 26" opacity=".45"/></g>
-        <circle cx="200" cy="200" r="128" fill="none" stroke="var(--accent)" stroke-width="3" stroke-dasharray="14 9" opacity=".8" class="spin"/>
-        <circle id="pulse" cx="200" cy="200" r="96" fill="var(--accent-glow)" stroke="var(--accent)" stroke-width="2"/>
+    </dialog>
+    <template id="voice">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3" />
       </svg>
-      <div class="label"><span>Core state</span><b id="core-state">idle</b><span id="core-model">—</span></div>
-    </div>
-    <div class="panel grow chat" style="width:100%;max-width:760px">
-      <h2><small>COM.02</small> Chat <span class="hint">type here, or say “hey Jarvis”</span>
-        <button class="icon-btn" id="new-chat" type="button" title="Save this chat and start a new one">NEW CHAT</button></h2>
-      <div class="chat-msgs" id="chat-msgs" aria-live="polite"></div>
-      <form class="chat-form" id="chat-form">
-        <textarea id="chat-input" rows="1" maxlength="4000" placeholder="Message Jarvis…  (Enter = send, Shift+Enter = new line)"></textarea>
-        <button class="icon-btn" type="submit">SEND</button>
-      </form>
-    </div>
-    <div class="panel log-panel" style="width:100%;max-width:760px">
-      <h2><small>COM.03</small> Assistant log <span class="tag" id="log-tag">live</span></h2>
-      <ul class="log" id="log"></ul>
-    </div>
-  </section>
-
-  <section class="col">
-    <div class="panel">
-      <h2><small>CLD.04</small> Claude usage <span class="tag" id="usage-tag">—</span></h2>
-      <div class="gauges">
-        <div class="gauge" id="g5"></div>
-        <div class="gauge" id="g7"></div>
-      </div>
-      <div class="donut-wrap">
-        <svg id="donut" viewBox="0 0 100 100" width="96" height="96" aria-label="Requests by tier"></svg>
-        <ul class="legend" id="legend"></ul>
-      </div>
-      <div class="spark" id="lat-spark">
-        <div class="meter" style="margin:0"><div class="row"><span>Time to first word</span><b id="lat-last">—</b></div></div>
-        <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-label="Latency history"></svg>
-        <div class="axis"><span id="lat-min">—</span><span id="lat-max">—</span></div>
-      </div>
-    </div>
-    <div class="panel grow">
-      <h2><small>MEM.05</small> Memory <span class="tag" id="mem-tag">—</span></h2>
-      <div class="meter" style="margin:0"><div class="row"><span>Nightly index</span><b id="night-val">—</b></div></div>
-      <div class="progress"><i id="night-bar"></i></div>
-      <div class="chips" id="rag-chips"></div>
-      <h2 style="margin-top:12px"><small>›</small> Recent conversations</h2>
-      <ul class="list" id="convs"></ul>
-    </div>
-  </section>
-</main>
-<div class="tip" id="tip"></div>
-<script src="/static/hud.js"></script>
-</body>
+    </template>
+    <template id="typed">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M2 5h20v14H2ZM6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M8 15h8" />
+      </svg>
+    </template>
+    <template id="down">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+    </template>
+    <template id="activity">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5" /></svg>
+    </template>
+  </body>
 </html>

@@ -1,5 +1,13 @@
+# What Jarvis needs. Setup installs the exact versions in requirements.lock and checks every download's checksum.
+# After a change here, write the .lock files again (needs uv, https://docs.astral.sh/uv):
+#   foreach ($f in "requirements", "requirements-build", "requirements-cpp") {
+#     uv pip compile "$f.txt" --generate-hashes --python-version 3.11 --python-platform x86_64-pc-windows-msvc -o "$f.lock" }
+
 # Claude
 claude-agent-sdk==0.2.189
+
+# ChatGPT plans: OpenAI's own Codex program, pinned because Jarvis speaks its app-server protocol
+openai-codex-cli-bin==0.177.4
 
 # Voice
 openwakeword==0.6.0
@@ -18,6 +26,7 @@ psutil>=5.9
 pyperclip>=1.8
 pycaw>=20240210
 comtypes>=1.2
+pyautogui>=0.9.54
 
 # Memory / nightly indexer
 lancedb>=0.13
@@ -31,4 +40,3 @@ pillow-heif>=0.16
 # Dev
 pytest>=8.0
 pytest-asyncio>=0.23
-pyautogui>=0.9.54

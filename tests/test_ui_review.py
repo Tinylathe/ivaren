@@ -2,17 +2,17 @@
 import pytest
 from aiohttp import WSServerHandshakeError
 
-from test_ui import Provider, client_for
+from test_ui import KEY, OURS, Provider, client_for
 
-LOCAL = {"Host": "127.0.0.1:8765"}
+LOCAL = OURS
 
 
 async def test_ws_rejects_foreign_origin():
     c = await client_for(Provider())
     try:
         with pytest.raises(WSServerHandshakeError):
-            await c.ws_connect("/ws", headers={**LOCAL, "Origin": "https://evil.example"})
-        ok = await c.ws_connect("/ws", headers={**LOCAL, "Origin": "http://127.0.0.1:8765"})
+            await c.ws_connect("/ws", headers={**LOCAL, "Origin": "https://evil.example"}, protocols=("jarvis", KEY))
+        ok = await c.ws_connect("/ws", headers={**LOCAL, "Origin": "http://127.0.0.1:8765"}, protocols=("jarvis", KEY))
         await ok.close()
     finally:
         await c.close()

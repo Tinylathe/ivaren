@@ -18,6 +18,7 @@ class Window:
     source: str
     updated_at: float
     status: str | None = None
+    label: str | None = None  # the window's real length, when the plan says it
 
 
 class UsageTracker:
@@ -31,7 +32,8 @@ class UsageTracker:
         util = getattr(info, "utilization", None)
         if not kind or util is None:
             return
-        self._sdk[kind] = Window(float(util) * 100, info.resets_at, "sdk", self.clock(), info.status)
+        self._sdk[kind] = Window(float(util) * 100, info.resets_at, "sdk", self.clock(), info.status,
+                                 getattr(info, "label", None))
 
     def _statusline(self) -> dict[str, Window]:
         try:

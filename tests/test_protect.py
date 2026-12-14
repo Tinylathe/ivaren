@@ -64,3 +64,20 @@ def test_nightly_skips_protected(tmp_path):
     cfg = dataclasses.replace(CFG, nightly=n, paths=dataclasses.replace(CFG.paths, workspace=home / "JarvisWorkspace"))
     got = {i.path.name for i in iter_sources(cfg, home=home)}
     assert got == {"ok.pdf"}
+
+
+def test_bare_folder_names_in_the_current_folder(tmp_path):
+    from jarvis.config import ProtectCfg
+    from jarvis.tools.policy import classify_tool_call
+    private = tmp_path / "Documents" / "Taxes"
+    private.mkdir(parents=True)
+    protect = ProtectCfg(paths=(private,))
+
+    def action(command):
+        return classify_tool_call("PowerShell", {"command": command}, home=tmp_path, cwd=tmp_path, protect=protect).action
+    assert action("cd Documents; dir Taxes") == "block"
+    assert action("cd ~/Documents; Get-Content 'Taxes/a.txt'") == "block"
+    assert action("cd Documents; dir Holidays") == "allow"
+    assert action("cd Documents; Write-Output Taxes") == "allow"
+    assert action("cd Documents; Write-Output (dir Taxes)") == "block"
+    assert action("cd Documents; Select-String total Taxes") == "block"

@@ -130,16 +130,18 @@ async def test_look_redacts_protected_window():
     assert "1 protected window" in text_of(r)
 
 
-async def test_failsafe_stops_until_next_look():
+async def test_failsafe_stops_until_the_next_request():
     fio = FakeIO()
 
     def boom(*a, **k):
         raise FailSafeException()
     fio.click = boom
     t, _ = make(fio)
-    assert "moved the mouse to the corner" in text_of(await t.mouse("click", 10, 10))
+    assert "Stopped by the user" in text_of(await t.mouse("click", 10, 10))
     assert text_of(await t.keyboard(text="x")).startswith("Refused")
-    await t.look()
+    assert text_of(await t.look()).startswith("Refused")  # looking again doesn't undo a Stop
+    assert text_of(await t.keyboard(text="x")).startswith("Refused")
+    t.begin_turn()
     assert not text_of(await t.keyboard(text="x")).startswith("Refused")
 
 

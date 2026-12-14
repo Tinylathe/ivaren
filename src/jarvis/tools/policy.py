@@ -1,6 +1,6 @@
-"""Permission policy for Claude's tool calls: allow / confirm (spoken yes) / block.
+"""Permission policy for the AI's tool calls: allow / confirm (spoken yes) / block.
 
-Pure function, no I/O except resolving 8.3 short names of existing paths. The shell checks are
+No I/O except looking at paths: short names, and whether a file that would be replaced exists. The shell checks are
 pattern-based: a best-effort guard, not a sandbox.
 """
 from __future__ import annotations
@@ -37,10 +37,11 @@ def _system_roots() -> list[Path]:
 
 
 SECRET_HOME_DIRS = [
-    ".claude", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker",
+    ".claude", ".codex", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker",
     r"AppData\Local\Google\Chrome\User Data", r"AppData\Local\Microsoft\Edge\User Data",
     r"AppData\Local\BraveSoftware", r"AppData\Roaming\Mozilla\Firefox\Profiles",
     r"AppData\Roaming\Opera Software", r"AppData\Roaming\Microsoft\Credentials",
+    ".jarvis", r"AppData\Roaming\Jarvis",  # Jarvis's own sign-in and limits
     r"AppData\Local\Microsoft\Credentials", r"AppData\Roaming\Microsoft\Protect",
     r"AppData\Roaming\Microsoft\Crypto", r"AppData\Local\Microsoft\Vault",
 ]
@@ -94,7 +95,7 @@ def normalize_path(raw: str, cwd: Path, home: Path) -> Path | None:
     return Path(_long_path(norm))
 
 
-SECRET_MARKERS = [".claude", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker", r"chrome\user data",
+SECRET_MARKERS = [".claude", ".codex", ".jarvis", r"roaming\jarvis", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker", r"chrome\user data",
                   r"edge\user data", "bravesoftware", r"firefox\profiles", "opera software", r"microsoft\credentials",
                   r"microsoft\protect", r"microsoft\crypto", r"microsoft\vault"]
 
@@ -216,8 +217,104 @@ def _path_tokens(segment: str) -> list[str]:
 _CD = re.compile(r"^\s*(cd|chdir|Set-Location|sl|pushd)\s+(?:-Path\s+|-LiteralPath\s+)?(\S+.*?)\s*$", re.I)
 
 
+# Commands whose words are text, unless something is run inside them or written to a file.
+_TEXT_ONLY = re.compile(r"^\s*(echo|Write-(Output|Host)|Where(-Object)?|Select(-Object)?|Sort(-Object)?)(?![\w-])[^>(]*$", re.I)
+
+
 def _protected(p: Path, home: Path, project: Path | None) -> bool:
     return _is_secret(p, home) or _is_system(p) or bool(project and _under(p, project))
+
+
+BIG_CUT = 200  # characters an edit may remove without asking
+
+
+def _replaces(p: Path | None, workspace: Path) -> bool:
+    """Writing p destroys something: it is a file with content. Jarvis's own workspace is free to change."""
+    if p is None or _under(p, Path(os.path.realpath(workspace))) or _under(p, workspace):
+        return False
+    try:
+        return p.is_file() and p.stat().st_size > 0
+    except OSError:
+        return True
+
+
+_WRITER = re.compile(r"(?:^|[\s(|;{])(Set-Content|Out-File|Tee-Object|Export-\w+|tee|sc)(?=\s)(.*)", re.I)
+_COPIER = re.compile(r"(?:^|[\s(|;{])(Copy-Item|Move-Item|Rename-Item|cp|copy|mv|move|cpi|mi|ren|rename|rni)(?=\s)(.*)", re.I)
+_DOWNLOAD = re.compile(r"(?:^|\s)(?:-OutFile|-o|--output)[\s:=]+(\"[^\"]*\"|'[^']*'|\S+)", re.I)
+_NET_WRITE = re.compile(r"\bFile\]::(?:WriteAll\w+|Create|Copy|Move|Replace|OpenWrite)\s*\((.*)", re.I)
+_PATH_ARG = re.compile(r"^-(LiteralPath|PSPath|Path|FilePath|Destination|NewName)$", re.I)
+_VALUE_ARG = re.compile(r"^-(Value|Encoding|InputObject|Width|Delimiter|Filter|Include|Exclude|Variable|Stream)$", re.I)
+
+
+def _arguments(rest: str) -> tuple[list[str], dict[str, str]]:
+    """(positional arguments, named path arguments) of a PowerShell command's argument text."""
+    plain, named, name = [], {}, None
+    for tok in _TOKEN.findall(re.sub(r"(?<=\s)(-[A-Za-z]+):(?=\S)", r"\1 ", rest)):
+        if name is not None:
+            if name:
+                named[name] = tok
+            name = None
+        elif m := _PATH_ARG.match(tok):
+            name = m.group(1).lower()
+        elif _VALUE_ARG.match(tok):
+            name = ""
+        elif not re.match(r"^-[A-Za-z]", tok):
+            plain.append(tok)
+    return plain, named
+
+
+def _overwrites(seg: str, cur: Path, home: Path, workspace: Path) -> str | None:
+    """The existing file this command would replace; "" when the target can't be read from the command."""
+    def check(raw: str | None, source: str | None = None) -> str | None:
+        raw = (raw or "").strip("\"'()[]{},;")
+        if not raw or raw.lower() in ("$null", "nul"):
+            return None
+        if re.search(r"\$(?!env:|\{env:|home\b)", raw, re.I):
+            return ""  # a variable: only known when the command runs
+        p = normalize_path(raw, cur, home)
+        if source and p is not None and p.is_dir():
+            p = p / Path(source.strip("\"'")).name
+        return p.name if _replaces(p, workspace) else None
+    if m := _WRITER.search(seg):
+        if re.search(r"\s-(Append|a|NoClobber)\b", m.group(2), re.I):
+            return None
+        plain, named = _arguments(m.group(2))
+        target = named.get("literalpath") or named.get("filepath") or named.get("path") or (plain[0] if plain else None)
+        if (hit := check(target)) is not None:
+            return hit
+    if m := _COPIER.search(seg):
+        plain, named = _arguments(m.group(2))
+        source = named.get("literalpath") or named.get("path") or (plain.pop(0) if plain else "")
+        target = named.get("destination") or named.get("newname") or (plain[-1] if plain else None)
+        if target and re.match(r"(?i)ren|rni", m.group(1)):
+            return None  # Windows refuses to rename over an existing file
+        if (hit := check(target, source)) is not None:
+            return hit
+    if (m := _DOWNLOAD.search(seg)) and (hit := check(m.group(1))) is not None:
+        return hit
+    if m := _NET_WRITE.search(seg):
+        for arg in m.group(1).split(","):
+            if (hit := check(arg)) is not None:
+                return hit
+    return None
+
+
+def _edit_cuts(tool: str, args: dict, p: Path) -> bool:
+    """An edit that mostly removes text, rather than changing or adding some."""
+    if tool == "NotebookEdit":
+        return args.get("edit_mode") == "delete"
+    edits = args.get("edits") if isinstance(args.get("edits"), list) else [args]
+    removed, size = 0, 0
+    for e in (e for e in edits if isinstance(e, dict)):
+        cut = len(str(e.get("old_string") or "")) - len(str(e.get("new_string") or ""))
+        if cut > 0 and e.get("replace_all"):
+            return True  # unknown how often it appears
+        removed += max(0, cut)
+    try:
+        size = p.stat().st_size
+    except OSError:
+        pass
+    return removed > BIG_CUT or bool(size and removed * 2 > size)
 
 
 def _classify_shell(command: str, home: Path, cwd: Path, project: Path | None) -> Decision:
@@ -247,8 +344,10 @@ def _classify_shell(command: str, home: Path, cwd: Path, project: Path | None) -
                 return Decision("block", f"protected secrets location: {tok}")
             if mutating and (_is_system(p) or (project and _under(p, project))):
                 return Decision("block", f"modifies a protected location: {tok}")
+    cur = cwd
     for seg in segments:
-        if _CD.match(seg):
+        if m := _CD.match(seg):
+            cur = normalize_path(m.group(2), cur, home) or cur
             continue
         for rx, what in CONFIRM_RULES:
             if rx.search(seg):
@@ -263,6 +362,10 @@ def _classify_shell(command: str, home: Path, cwd: Path, project: Path | None) -
             p = normalize_path(m.group(1), cur, home)
             if p is not None and p.exists():
                 return Decision("confirm", "overwrite", f"Shall I overwrite {p.name}?")
+        name = _overwrites(seg, cur, home, cwd)
+        if name is not None:
+            return Decision("confirm", "overwrite", f"Shall I overwrite {name}?" if name else
+                            "This command may overwrite a file. Shall I go ahead?")
     return ALLOW
 
 
@@ -286,6 +389,11 @@ def _touches_protected(tool: str, args: dict, home: Path, cwd: Path, protect) ->
             if m:
                 cur = normalize_path(m.group(2), cur, home) or cur
                 continue
+            for tok in () if _TEXT_ONLY.match(seg) else _TOKEN.findall(seg):  # a bare name in the current folder: cd Documents; dir Taxes
+                name = tok.strip("\"'()[],;")
+                p = normalize_path(name, cur, home) if protect.paths and name else None
+                if p is not None and _in_protected(p, protect):
+                    return True
             targets = []
             for tok in _path_tokens(seg):
                 p = normalize_path(tok, cur, home)
@@ -351,5 +459,10 @@ def classify_tool_call(tool: str, args: dict, *, home: Path, cwd: Path, project:
         if p is None or not _under(p, home) or _is_secret(p, home) or _is_system(p) \
                 or (project and _under(p, project)):
             return Decision("block", f"writing there is not allowed: {raw}")
+        if _replaces(p, cwd):
+            if tool == "Write":
+                return Decision("confirm", "overwrite", f"Shall I replace everything in {p.name}?")
+            if _edit_cuts(tool, args, p):
+                return Decision("confirm", "remove text", f"Shall I remove a large part of {p.name}?")
         return ALLOW
     return Decision("confirm", f"unknown tool {tool}", f"Shall I use the {tool} tool?")

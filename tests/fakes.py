@@ -99,6 +99,9 @@ class FakeSpeaker:
         finally:
             self.speaking = False
 
+    async def say_now(self, text):
+        self.spoken.append(text)
+
     def stop(self):
         self.stopped += 1
         self._stop.set()

@@ -56,6 +56,7 @@ class EchoResponder:
 Recorder = Callable[[asyncio.Queue, float], Awaitable[np.ndarray | None]]
 
 
+UNMUTE_SECONDS = 45  # how long a question waits for a muted microphone
 CHAT_IDLE_SECONDS = 15 * 60  # a typed chat quiet this long is saved and a new one starts
 
 
@@ -79,10 +80,20 @@ class Assistant:
         self._typed: asyncio.Queue[str] = asyncio.Queue()  # messages typed in the dashboard chat
         self._chat: Conversation | None = None
         self._chat_at = 0.0
+        self._in_turn = self._switch_after_turn = False
+        self._turn_no = 0  # changes when a turn ends, so a late answer can't count for the next one
+        self._stop = asyncio.Event()  # the Stop button
+        self.on_stop: Callable[[], None] | None = None  # lets a running screen action stop too
+        self.on_turn_start: Callable[[], None] | None = None
+        self._cut = False  # this turn was ended early: none of its tools may act any more
+        self._mute_changed = asyncio.Event()
 
     # -- public ---------------------------------------------------------
     def set_muted(self, muted: bool) -> None:
-        self.muted = muted
+        """Muting also drops a recording that is running: nothing of it is transcribed."""
+        if muted != self.muted:
+            self.muted = muted
+            self._mute_changed.set()
         if self.state in (None, State.IDLE, State.MUTED):
             self._set_state(State.MUTED if muted else State.IDLE)
 
@@ -90,8 +101,28 @@ class Assistant:
         """A message typed in the dashboard chat; answered in text (no voice) after any current turn."""
         self._typed.put_nowait(text)
 
+    def interrupt(self) -> None:
+        """The Stop button: ends the reply, the speech, the listening or the open question right now."""
+        if self.state in (None, State.IDLE, State.MUTED):
+            return
+        self._stop.set()
+        self.speaker.stop()
+        if self.on_stop:
+            self.on_stop()
+
+    def active(self) -> bool:
+        """A request is being answered and wasn't stopped, so its tools may act."""
+        return self._in_turn and not self._cut and not self._stop.is_set()
+
     def new_chat(self) -> None:
         self._end_chat()
+
+    def switch_chat(self) -> None:
+        """Another AI took over. It starts with an empty chat, after a reply that is still running."""
+        self._switch_after_turn = self._in_turn
+        if not self._in_turn:
+            self._end_chat()
+            self.bus.publish("chat_switched")
 
     async def run(self) -> None:
         self._q = self.mic.subscribe()
@@ -100,6 +131,7 @@ class Assistant:
         text_t: asyncio.Task | None = None
         try:
             while True:
+                self._stop.clear()
                 frame_t = frame_t or asyncio.create_task(self._q.get())
                 text_t = text_t or asyncio.create_task(self._typed.get())
                 done, _ = await asyncio.wait({frame_t, text_t}, return_when=asyncio.FIRST_COMPLETED)
@@ -141,7 +173,7 @@ class Assistant:
         if self._chat is None:
             self._chat = Conversation()
         self._chat_at = now
-        log.info("typed: %r", text)
+        log.info("typed message, %d characters", len(text))
         self.bus.publish("transcript", text=text, typed=True)
         try:
             await self._turn(self._chat, text, voice=False)
@@ -163,30 +195,42 @@ class Assistant:
 
     async def confirm(self, question: str) -> bool:
         """Ask a yes/no question out loud (after current speech) and listen. Silence/unclear = False."""
+        if not self._in_turn:
+            return False  # the reply that asks was stopped meanwhile
+        turn = self._turn_no
+
+        def stopped() -> bool:
+            return self._stop.is_set() or self._turn_no != turn
         self._paused.set()
         previous = self.state
         try:
             if hasattr(self.speaker, "drain"):
                 await self.speaker.drain()
             self.bus.publish("confirm", question=question)
-            await self.speaker.say_now(question)
-            self.chime("wake")
-            self._discard_backlog()  # never let Jarvis's own voice answer the question
-            self._set_state(State.LISTENING)
-            audio = await self.recorder(self._q, self.cfg.confirm_timeout_seconds)
+            if not stopped():
+                await self.speaker.say_now(f"{question} Unmute me to answer." if self.muted else question)
+            audio = None
+            if await self._unmuted() and not stopped():  # Stop means no
+                self.chime("wake")
+                self._discard_backlog()  # never let Jarvis's own voice answer the question
+                self._set_state(State.LISTENING)
+                audio = await self._record(self.cfg.confirm_timeout_seconds)
             answer = None
             if audio is not None:
                 heard = await self.transcriber.transcribe(audio)
+                if self.muted:
+                    heard = ""
                 self.bus.publish("transcript", text=heard)
                 answer = None if self._is_echo(heard, question) else parse_yes_no(heard)
-            ok = answer is True
+            ok = answer is True and not stopped()
             self.bus.publish("confirm", question=question, answer=ok)
             return ok
         finally:
-            self._paused.clear()
-            self.wake.reset()
-            if previous:
-                self._set_state(previous)
+            if self._turn_no == turn:
+                self._paused.clear()
+                self.wake.reset()
+                if previous:
+                    self._set_state(previous)
 
     # -- internals ------------------------------------------------------
     def _set_state(self, state: State) -> None:
@@ -198,21 +242,52 @@ class Assistant:
         self.wake.speaking = False
         self._set_state(State.MUTED if self.muted else State.IDLE)
 
+    async def _unmuted(self) -> bool:
+        """A question was asked while the microphone is off: give the user time to switch it on. False = no answer."""
+        end = time.monotonic() + UNMUTE_SECONDS
+        while self.muted and not self._stop.is_set():
+            self._mute_changed.clear()
+            waits = [asyncio.create_task(e.wait()) for e in (self._mute_changed, self._stop)]
+            done, _ = await asyncio.wait(waits, timeout=end - time.monotonic(), return_when=asyncio.FIRST_COMPLETED)
+            for t in waits:
+                t.cancel()
+            if not done:
+                return False
+        return not self._stop.is_set()
+
+    async def _record(self, timeout: float):
+        """Record what the user says. None when nothing was said, the microphone is muted or Stop was pressed."""
+        if self._stop.is_set() or self.muted:
+            return None
+        self._mute_changed.clear()
+        record = asyncio.create_task(self.recorder(self._q, timeout))
+        ends = [asyncio.create_task(e.wait()) for e in (self._stop, self._mute_changed)]
+        try:
+            await asyncio.wait({record, *ends}, return_when=asyncio.FIRST_COMPLETED)
+            return None if self._stop.is_set() or self._mute_changed.is_set() else await record
+        finally:
+            for t in (record, *ends):
+                t.cancel()
+            await asyncio.gather(record, *ends, return_exceptions=True)
+
     async def _listen(self, start_timeout: float, preroll: list[np.ndarray] | None = None,
                       require_prefix: bool = False) -> str | None:
         """Record + transcribe. Returns cleaned request text, or None (nothing usable)."""
-        audio = await self.recorder(self._q, start_timeout)
+        audio = await self._record(start_timeout)
         self.wake.reset()
         if audio is None:
             return None
         if preroll:
             audio = np.concatenate([*preroll, audio])
         text = (await self.transcriber.transcribe(audio)).strip()
-        log.info("heard: %r", text)  # kept locally so recognition can be tuned from real examples
+        if self._stop.is_set() or self.muted:
+            return None
+        # People share this log when they report a problem. What was said is only in logs/requests.jsonl.
+        log.info("heard %d characters", len(text))
         self.bus.publish("transcript", text=text)
         has_prefix, rest = strip_wake_prefix(text)
         if require_prefix and not has_prefix:
-            log.info("candidate rejected: %r", text)
+            log.info("heard something without the wake word")
             return None
         text = rest if has_prefix else text
         if is_noise_transcript(text):
@@ -250,6 +325,9 @@ class Assistant:
         self._idle()
 
     async def _say(self, text: str) -> None:
+        if self._stop.is_set():
+            return
+
         async def one():
             yield text
         self._set_state(State.SPEAKING)
@@ -311,6 +389,8 @@ class Assistant:
         try:
             while True:
                 interrupted = await self._turn(conv, text)
+                if self._stop.is_set():
+                    break
                 if interrupted:
                     self.chime("wake")
                     self._set_state(State.LISTENING)
@@ -332,7 +412,20 @@ class Assistant:
             log.exception("conversation end handler failed")
 
     async def _turn(self, conv: Conversation, text: str, voice: bool = True) -> bool:
-        """One request/reply. Returns True if the user interrupted with the wake word.
+        self._in_turn, self._cut = True, False
+        if self.on_turn_start:
+            self.on_turn_start()
+        try:
+            return await self._run_turn(conv, text, voice)
+        finally:
+            self._in_turn = False
+            self._turn_no += 1
+            self._paused.clear()  # a question that was still open is over too
+            if self._switch_after_turn:
+                self.switch_chat()
+
+    async def _run_turn(self, conv: Conversation, text: str, voice: bool) -> bool:
+        """One request/reply. Returns True if the user interrupted with the wake word or Stop.
         voice=False (typed chat): the reply is only shown as text, never spoken."""
         self._set_state(State.THINKING)
         self.wake.speaking = voice
@@ -367,14 +460,19 @@ class Assistant:
             return True
 
         speak = asyncio.create_task(self.speaker.speak(sentences()) if voice else silent(sentences()))
+        stop = asyncio.create_task(self._stop.wait())
         interrupted = False
         try:
             while not speak.done():
+                if self._stop.is_set():
+                    interrupted = True
+                    speak.cancel()
+                    break
                 if self._paused.is_set():  # a confirmation owns the microphone right now
                     await asyncio.wait({speak}, timeout=0.05)
                     continue
                 get = asyncio.create_task(self._q.get())
-                done, _ = await asyncio.wait({speak, get}, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait({speak, get, stop}, return_when=asyncio.FIRST_COMPLETED)
                 if get not in done:
                     get.cancel()
                     continue
@@ -382,11 +480,14 @@ class Assistant:
                 self._preroll.append(frame)
                 if not self.muted and self.wake.process(frame) == "wake":
                     log.info("interrupted by wake word")
-                    interrupted = True
+                    interrupted = self._cut = True
                     self.speaker.stop()
+                    if self.on_stop:
+                        self.on_stop()
                     speak.cancel()
                     break
         finally:
+            stop.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await speak
             self.wake.speaking = False

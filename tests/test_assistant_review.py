@@ -31,6 +31,7 @@ async def test_confirm_discards_backlog_before_listening():
     a._q = mic.subscribe()
     for _ in range(50):  # Jarvis's own voice queued while it was talking
         a._q.put_nowait(frame(500))
+    a._in_turn = True
     assert await a.confirm("Shall I delete a.txt?") is True
     assert a.recorder.backlog == [0]
 
@@ -39,6 +40,7 @@ async def test_confirm_rejects_its_own_question_heard_back():
     q = "This will install or remove software. Shall I go ahead?"
     a, mic, bus, resp, ended = make([], [16000], [q], speaker=EchoSpeaker())
     a._q = mic.subscribe()
+    a._in_turn = True
     assert await a.confirm(q) is False
 
 

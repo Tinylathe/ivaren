@@ -1,31 +1,57 @@
-"""Local dashboard server (127.0.0.1 only): static HUD, JSON snapshot, websocket event stream, actions."""
+"""Local dashboard server (127.0.0.1 only): static HUD, JSON snapshot, websocket event stream, actions.
+
+Any program on the PC can reach 127.0.0.1, so everything that shows or changes something needs a key that is made
+anew at each start. Jarvis's own windows get it in the part of their address after "#", which browsers never send.
+"""
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
+import secrets
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
 STATIC = Path(__file__).parent / "static"
-ACTIONS = {"mute", "unmute", "interrupt", "palette", "show_dashboard", "hide_dashboard", "chat", "new_chat"}
+ACTIONS = {"mute", "unmute", "interrupt", "open_notes", "show_dashboard", "hide_dashboard", "chat", "new_chat",
+           "connect", "cancel_connect", "disconnect", "use_ai", "check_connections"}
 
 
-def create_app(provider, port: int) -> web.Application:
+def new_key() -> str:
+    return secrets.token_hex(32)
+
+
+def create_app(provider, port: int, key: str) -> web.Application:
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     @web.middleware
     async def host_guard(request, handler):
         # Blocks DNS-rebinding: only our own origin may talk to the server.
-        if request.host not in allowed and not request.host.startswith("127.0.0.1:"):
+        if request.host not in allowed:
             return web.Response(status=403, text="forbidden")
         # Browsers send Origin on cross-site requests and WebSocket handshakes (no CORS for WS):
         # only our own pages (or non-browser clients without an Origin) may talk to us.
         origin = request.headers.get("Origin")
         if origin is not None and origin not in {f"http://{h}" for h in allowed}:
             return web.Response(status=403, text="forbidden origin")
+        if request.path.startswith(("/api/", "/ws")) and not has_key(request):
+            return web.Response(status=401, text="this needs Jarvis's own window")
         return await handler(request)
+
+    def has_key(request) -> bool:
+        # A page can't set headers on a WebSocket, only protocols. Never the address: that would reach the log.
+        given = request.headers.get("X-Jarvis-Key") or ""
+        if request.path == "/ws":
+            given = request.headers.get("Sec-WebSocket-Protocol", "").split(",")[-1].strip()
+        return hmac.compare_digest(given.encode(), key.encode())
+
+    async def no_framing(_, response):
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
 
     async def index(_):
         return web.FileResponse(STATIC / "index.html")
@@ -51,7 +77,7 @@ def create_app(provider, port: int) -> web.Application:
         return web.json_response({"ok": bool(ok)})
 
     async def ws_handler(request):
-        ws = web.WebSocketResponse(heartbeat=20)
+        ws = web.WebSocketResponse(heartbeat=20, protocols=("jarvis",))
         await ws.prepare(request)
         q = provider.subscribe()
 
@@ -72,6 +98,7 @@ def create_app(provider, port: int) -> web.Application:
         return ws
 
     app = web.Application(middlewares=[host_guard])
+    app.on_response_prepare.append(no_framing)
     app.router.add_get("/", index)
     app.router.add_get("/pill", pill)
     app.router.add_get("/arc", arc)
@@ -82,8 +109,8 @@ def create_app(provider, port: int) -> web.Application:
     return app
 
 
-async def start_server(provider, port: int) -> web.AppRunner:
-    runner = web.AppRunner(create_app(provider, port))
+async def start_server(provider, port: int, key: str) -> web.AppRunner:
+    runner = web.AppRunner(create_app(provider, port, key))
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()
     return runner

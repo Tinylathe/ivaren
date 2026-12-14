@@ -2,6 +2,12 @@
 # It does nothing until you set [nightly] approved = true in config.toml (review: python -m jarvis.nightly --dry-run).
 # Remove with:  Unregister-ScheduledTask -TaskName "Jarvis Nightly" -Confirm:$false
 $Root = Split-Path $PSScriptRoot -Parent
+$ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "common.ps1")
+$other = Get-ScheduledTask -TaskName "Jarvis Nightly" -TaskPath "\" -ErrorAction SilentlyContinue
+if ($other -and -not (Get-JarvisTask $Root | Where-Object TaskName -eq "Jarvis Nightly")) {
+    throw "Another copy already has a nightly task. It was left alone."
+}
 $Pyw = Join-Path $Root ".venv\Scripts\pythonw.exe"
 $action = New-ScheduledTaskAction -Execute $Pyw -Argument "-m jarvis.nightly" -WorkingDirectory $Root
 $trigger = New-ScheduledTaskTrigger -Daily -At 01:00

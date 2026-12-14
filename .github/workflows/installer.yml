@@ -1,0 +1,84 @@
+# Builds JarvisSetup.exe, installs it on a clean Windows machine to prove it works, and puts it on the release page.
+# Runs when a version tag such as v0.3.0 is pushed, or by hand (then it only builds and tests).
+name: Installer
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Inno Setup
+        shell: powershell
+        run: |
+          . .\scripts\common.ps1
+          $file = Get-SignedDownload "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe" "inno.exe" "Pyrsys"
+          $p = Start-Process $file -ArgumentList "/VERYSILENT /CURRENTUSER /NOICONS /DIR=$env:RUNNER_TEMP\inno" -Wait -PassThru
+          if ($p.ExitCode) { throw "Inno Setup failed: $($p.ExitCode)" }
+      - name: Build
+        shell: powershell
+        run: .\installer\build.ps1 -Compiler "$env:RUNNER_TEMP\inno\ISCC.exe"
+      - name: Install it, with Obsidian
+        shell: powershell
+        run: |
+          $p = Start-Process installer\Output\JarvisSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /OBSIDIAN=yes /LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\setup.log" | Select-Object -Last 80
+          if ($p.ExitCode) { throw "setup failed: $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\Jarvis"
+          & "$app\.venv\Scripts\python.exe" -c "import jarvis, openwakeword, onnxruntime, faster_whisper, piper, webview, claude_agent_sdk; print('Jarvis', jarvis.__version__)"
+          if ($LASTEXITCODE) { throw "Jarvis does not start" }
+          $vaults = (Get-Content "$env:APPDATA\obsidian\obsidian.json" -Raw | ConvertFrom-Json).vaults.PSObject.Properties.Value
+          if ($vaults.path -notcontains "$env:USERPROFILE\JarvisVault") { throw "the notes are not in Obsidian" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Obsidian\Obsidian.exe")) { throw "Obsidian is not installed" }
+      - name: Check model setup twice and run the tests
+        shell: powershell
+        run: |
+          $py = "$env:LOCALAPPDATA\Programs\Jarvis\.venv\Scripts\python.exe"
+          foreach ($pass in 1, 2) {
+            & $py -m jarvis.setup_models
+            if ($LASTEXITCODE) { throw "Model check $pass failed" }
+          }
+          & $py -m pytest -q -p no:cacheprovider
+          if ($LASTEXITCODE) { throw "pytest failed" }
+      - name: Uninstall it
+        shell: powershell
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Jarvis"
+          $p = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($p.ExitCode) { throw "Uninstall failed: $($p.ExitCode)" }
+          Start-Sleep 5
+          if (Test-Path $app) { throw "files were left behind" }
+          if (-not (Test-Path "$env:USERPROFILE\JarvisVault\About Me.md")) { throw "the notes must stay" }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: JarvisSetup
+          path: installer/Output/JarvisSetup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: installer
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: JarvisSetup
+      - name: Publish the tested installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" JarvisSetup.exe --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" JarvisSetup.exe --verify-tag --title "Jarvis $GITHUB_REF_NAME" --generate-notes
+          fi

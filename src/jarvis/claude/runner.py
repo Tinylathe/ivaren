@@ -117,6 +117,7 @@ async def _disconnect(client) -> None:
 
 
 class ClaudeRunner:
+    provider = "Claude"
     on_rate_limit: Callable[[Any], None] | None = None
 
     async def stream(self, client, prompt: str, state: TurnResult) -> AsyncIterator[str]:
@@ -169,12 +170,12 @@ def make_ask(cfg, tier: Tier, system_prompt: str, warm: bool = False, pool_cls=N
     return ask, pool
 
 
-def spoken_error(state: TurnResult) -> str:
+def spoken_error(state: TurnResult, provider: str = "Claude") -> str:
     rl = state.rate_limit
     if rl is not None and getattr(rl, "status", None) == "rejected":
         when = time.strftime("%H:%M", time.localtime(rl.resets_at)) if rl.resets_at else "later"
         return f"I've reached the usage limit. It resets at {when}."
-    return "Sorry, I couldn't reach Claude just now."
+    return f"Sorry, I couldn't reach {provider} just now."
 
 
 @dataclass
@@ -192,7 +193,7 @@ async def _default_route(text: str) -> tuple[str, str]:
 
 
 class ClaudeResponder:
-    """Implements the Assistant's Responder protocol on top of Claude."""
+    """Implements the Assistant's Responder protocol on top of Claude, or of Codex with its runner and pool."""
 
     def __init__(self, cfg, runner: ClaudeRunner, pool: ClientPool, route: Route | None = None) -> None:
         self.cfg, self.runner, self.pool = cfg, runner, pool
@@ -219,6 +220,9 @@ class ClaudeResponder:
             with contextlib.suppress(Exception):
                 await cc.pending
             cc.pending = None
+        if cc and hasattr(cc.client, "set_tier"):  # Codex: model and effort are set per message
+            cc.client.set_tier(tier)
+            return cc.client
         if cc and EFFORT_RANK.get(tier.effort, 1) <= EFFORT_RANK.get(cc.tier.effort, 1):
             if tier.model != cc.tier.model:
                 await cc.client.set_model(tier.model)
@@ -263,7 +267,7 @@ class ClaudeResponder:
             except (GeneratorExit, asyncio.CancelledError):
                 raise
             except Exception as e:
-                log.warning("claude turn failed: %s", e)
+                log.warning("turn failed: %s", e)
                 state.ok, state.error = False, str(e)
             missing = MISSING_SESSION in (state.error or "") or MISSING_SESSION in " ".join(
                 getattr(client, "_jarvis_stderr", []) or [])
@@ -280,7 +284,7 @@ class ClaudeResponder:
         else:
             self._drop(conv)
             if not said:
-                yield spoken_error(state)
+                yield spoken_error(state, getattr(self.runner, "provider", "Claude"))
         self._finish(state, text)
 
     def _finish(self, state: TurnResult, text: str) -> None:
@@ -314,6 +318,15 @@ class ClaudeResponder:
     async def end(self, conv) -> None:
         cc = self._clients.pop(conv.id, None)
         if cc:
+            if cc.pending:
+                with contextlib.suppress(Exception):
+                    await cc.pending
+            await _disconnect(cc.client)
+
+    async def close(self) -> None:
+        """Release every conversation's client (the sessions themselves stay resumable)."""
+        clients, self._clients = self._clients, {}
+        for cc in clients.values():
             if cc.pending:
                 with contextlib.suppress(Exception):
                     await cc.pending

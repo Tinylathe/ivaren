@@ -139,3 +139,14 @@ def test_memory_tool_functions(tmp_path):
     assert "nothing" in search_memory(ix, "volcano").lower()
     out = search_memory(ix, "slides", rag=lambda q, k: [{"title": "deck.pdf", "text": "Q3 revenue slide", "source": "C:/x/deck.pdf"}])
     assert "deck.pdf" in out
+
+
+def test_same_title_in_one_minute_keeps_both_notes(tmp_path):
+    vault = Vault(tmp_path)
+    vault.ensure()
+    c = conv()
+    first = vault.write_conversation(c, "Plan", "First summary")
+    second = vault.write_conversation(c, "Plan", "Second summary")
+    assert first != second
+    assert "First summary" in first.read_text(encoding="utf-8")
+    assert "Second summary" in second.read_text(encoding="utf-8")

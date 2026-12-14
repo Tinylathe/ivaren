@@ -20,7 +20,7 @@ def test_key_mode_passes_only_the_jarvis_key(monkeypatch):
     monkeypatch.setenv("JARVIS_ANTHROPIC_API_KEY", KEY)
     env = auth.sdk_env("anthropic-key")
     assert env["ANTHROPIC_API_KEY"] == KEY
-    assert "JARVIS_ANTHROPIC_API_KEY" not in env  # the CLI only needs the standard name
+    assert not env["JARVIS_ANTHROPIC_API_KEY"]  # the CLI only needs the standard name
 
 
 def test_key_mode_login_check(monkeypatch):
@@ -33,7 +33,7 @@ def test_key_mode_login_check(monkeypatch):
 
 
 def test_unknown_mode_refused():
-    assert not auth.check_login("chatgpt-account").ok
+    assert not auth.check_login("something-else").ok
 
 
 def test_cli_falls_back_to_the_sdk_bundled_claude(monkeypatch):

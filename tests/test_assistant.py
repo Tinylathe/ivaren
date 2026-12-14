@@ -170,6 +170,7 @@ async def test_confirm_drains_asks_and_listens(texts, recordings, expected):
     sp = DrainSpeaker()
     a, mic, bus, resp, ended = make([], recordings, texts, speaker=sp)
     a._q = mic.subscribe()
+    a._in_turn = True
     assert await a.confirm("Shall I delete a.txt?") is expected
     assert sp.log[:2] == ["drain", "say:Shall I delete a.txt?"]
     assert a.recorder.timeouts == [CFG.confirm_timeout_seconds]
@@ -252,3 +253,22 @@ async def test_local_command_mute():
         await wait_until(lambda: a.muted)
         await asyncio.sleep(0.02)
     assert resp.calls == [] and bus.states()[-1] == "muted"
+
+
+async def test_spoken_words_stay_out_of_diagnostics(caplog):
+    caplog.set_level("DEBUG")
+    a, _, _, _, ended = make(["wake"], [16000, None], ["private phrase"])
+    async with running(a):
+        await wait_until(lambda: ended)
+    assert "heard 14 characters" in caplog.text
+    assert "private phrase" not in caplog.text
+
+
+def test_file_log_omits_exception_text_and_arguments():
+    import logging
+    from jarvis.__main__ import DiagnosticFormatter
+    error = ValueError("private phrase")
+    record = logging.LogRecord("jarvis", logging.ERROR, "assistant.py", 12,
+                               "heard %s", ("private phrase",), (ValueError, error, None))
+    line = DiagnosticFormatter().format(record)
+    assert "private phrase" not in line and "ValueError" in line

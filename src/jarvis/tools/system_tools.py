@@ -1,4 +1,4 @@
-"""Jarvis's own tools for Claude (in-process MCP server "jarvis"): apps, URLs, media, volume, lock,
+"""Jarvis's own tools for the AI (for Claude: in-process MCP server "jarvis"): apps, URLs, media, volume, lock,
 screenshot, clipboard, and save_output for code / long text."""
 from __future__ import annotations
 
@@ -135,9 +135,16 @@ def screenshot(workspace: Path) -> str:
     return str(path)
 
 
-def create_jarvis_server(cfg, extra_tools: list | None = None):
-    """In-process MCP server; tools appear to Claude as mcp__jarvis__<name>."""
-    from claude_agent_sdk import create_sdk_mcp_server, tool
+def create_jarvis_server(tools: list):
+    """In-process MCP server; tools appear to Claude as mcp__jarvis__<name>. Returns (server, tool names)."""
+    from claude_agent_sdk import create_sdk_mcp_server
+    return create_sdk_mcp_server(name="jarvis", version="1.0.0", tools=tools), \
+        [f"mcp__jarvis__{t.name}" for t in tools]
+
+
+def jarvis_tools(cfg, extra_tools: list | None = None) -> list:
+    """Jarvis's own tools, for whichever AI is connected."""
+    from claude_agent_sdk import tool
 
     def text(s: str) -> dict:
         return {"content": [{"type": "text", "text": s}]}
@@ -183,8 +190,6 @@ def create_jarvis_server(cfg, extra_tools: list | None = None):
         _copy(args["text"])
         return text("Copied.")
 
-    # No raw "screenshot" tool: it would hand Claude unredacted screens. screen_look (computer tools) redacts.
+    # No raw "screenshot" tool: it would hand the AI unredacted screens. screen_look (computer tools) redacts.
     del _shot
-    tools = [_save, _open_app, _open_url, _media, _volume, _lock, _clip, *(extra_tools or [])]
-    return create_sdk_mcp_server(name="jarvis", version="1.0.0", tools=tools), \
-        [f"mcp__jarvis__{t.name}" for t in tools]
+    return [_save, _open_app, _open_url, _media, _volume, _lock, _clip, *(extra_tools or [])]

@@ -1,10 +1,10 @@
-"""Sign-in for the Claude engine.
+"""Sign-in checks for Jarvis's AI.
 
-Two modes ([auth] mode in config.toml):
+Three modes ([auth] mode in config.toml):
 - "claude-account" (default): the local Claude Code subscription login; any API key in the environment is removed,
   so it can never silently bill the API.
 - "anthropic-key": an Anthropic API key, read only from JARVIS_ANTHROPIC_API_KEY (a deliberate opt-in).
-
+- "chatgpt-account": a ChatGPT plan through Codex, see connections.py and codex/server.py.
 
 We ask the CLI (`claude auth status`) and read only `loggedIn` / `authMethod` / `loginExpiresAt`.
 Credential files are never opened.
@@ -38,14 +38,27 @@ def scrub_env(env: MutableMapping[str, str]) -> list[str]:
     return removed
 
 
-MODES = ("claude-account", "anthropic-key")
+MODES = ("claude-account", "anthropic-key", "chatgpt-account")
 KEY_VAR = "JARVIS_ANTHROPIC_API_KEY"
+
+
+# Other sign-ins and keys. A program gets only its own.
+OTHER_KEYS = (KEY_VAR, "GROQ_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN")
+
+
+def without_keys(env: MutableMapping[str, str]) -> dict[str, str]:
+    """For programs that need none of Jarvis's keys: the shell, Codex, sign-in windows."""
+    scrub_env(env)
+    mine = {*OTHER_KEYS, "CLAUDE_CODE_OAUTH_TOKEN"}
+    return {k: v for k, v in env.items() if k.upper() not in mine}
 
 
 def sdk_env(mode: str = "claude-account") -> dict[str, str]:
     env = dict(os.environ)
     scrub_env(env)
-    key = env.pop(KEY_VAR, None)
+    key = env.get(KEY_VAR)
+    for k in [k for k in env if k.upper() in OTHER_KEYS]:
+        env[k] = ""  # blank, not removed: the Agent SDK adds these values on top of Jarvis's own environment
     if mode == "anthropic-key" and key:
         env["ANTHROPIC_API_KEY"] = key
     return env
@@ -75,6 +88,11 @@ def check_login(mode: str = "claude-account", run: Callable = subprocess.run) ->
                                f"No Anthropic API key found. Set the {KEY_VAR} environment variable "
                                "(run Install-Jarvis.bat again to enter it).")
         return LoginStatus(True, cli_path(), "api-key", "Using your Anthropic API key (pay-per-use).")
+    if mode == "chatgpt-account":  # whether someone is signed in is known only once Codex runs
+        from jarvis.codex.server import codex_cli
+        cli = codex_cli()
+        return LoginStatus(bool(cli), cli, "chatgpt", "Using your ChatGPT plan." if cli else
+                           "Codex isn't installed. Run Install-Jarvis.bat again to add it.")
     return LoginStatus(False, None, None, f"Unknown sign-in mode '{mode}'. Use one of: {', '.join(MODES)}.")
 
 

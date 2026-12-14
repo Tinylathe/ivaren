@@ -1,7 +1,8 @@
 """Claude's on-screen tools: look (screenshot), mouse, keyboard, ask_permission.
 
 Every action is checked against the absolute limits first; when the check itself fails, the action is
-refused (fail closed). Coordinates are in the downscaled screenshot's space.
+refused (fail closed). Clicks and keys that delete, send, buy, install or submit then need a spoken yes.
+Coordinates are in the downscaled screenshot's space.
 """
 from __future__ import annotations
 
@@ -9,9 +10,11 @@ import asyncio
 import base64
 import io
 import logging
+import threading
 from pathlib import Path
 from typing import Callable
 
+from jarvis.computer.consent import click_question, key_question
 from jarvis.computer.guard import no_typing_reason, protected_reason, redact, shows_parent_of_protected, window_at
 from jarvis.tools.policy import mentions_keyword
 
@@ -29,8 +32,16 @@ def _refused(why: str) -> dict:
     return _text(f"Refused: {why}. Do not try to work around this; tell the user briefly.")
 
 
+def _hwnd(w) -> int | None:
+    return w.hwnd if w else None
+
+
 def _is_failsafe(e: BaseException) -> bool:
     return type(e).__name__ == "FailSafeException"
+
+
+class FailSafeException(Exception):
+    """The same name as pyautogui's: the user stopped the action."""
 
 
 class ComputerTools:
@@ -40,6 +51,18 @@ class ComputerTools:
         self.publish = publish or (lambda kind, **d: None)
         self.confirm_getter = confirm_getter or (lambda: None)
         self.max_width = max_width
+        self.stopped = False
+        if not hasattr(io_, "cancel"):
+            io_.cancel = threading.Event()
+
+    def stop(self) -> None:
+        """The Stop button: the running action ends, and nothing more happens until the next request."""
+        self.stopped = True
+        self.io.cancel.set()
+
+    def begin_turn(self) -> None:
+        """The user asked for something new, so the last Stop is over. An action it ended keeps its own event."""
+        self.io.cancel = threading.Event()
         self.stopped = False
 
     # -- geometry -----------------------------------------------------------
@@ -56,7 +79,7 @@ class ComputerTools:
     def _block_reason(self, points: list[tuple[int, int]] | None = None, typing: bool = False,
                       keys: str | None = None) -> str | None:
         if self.stopped:
-            return "stopped by the user (mouse moved to the corner); look at the screen again first"
+            return "the user stopped this"
         try:
             fg = self.io.foreground()
             wins = self.io.windows()
@@ -93,20 +116,59 @@ class ComputerTools:
     def _say(self, action: str) -> None:
         self.publish("computer", action=action)
 
+    async def _allowed(self, find: Callable, ask: Callable, recheck: Callable) -> dict | None:
+        """None when the action may go on: it is harmless, or the user said yes and nothing changed meanwhile.
+        find() -> (element, window) the action lands on; ask(element, window) -> the question, if one is needed."""
+        def look_up():
+            try:
+                return find(), None
+            except Exception as e:
+                log.warning("could not read what the action lands on: %s", e)
+                return None, "I can't read what is there. Shall I go ahead?"
+        found, question = look_up()
+        if question is None:
+            question = ask(*found)
+        if question is None:
+            return None
+        confirm = self.confirm_getter()
+        if not confirm:
+            return _refused("this needs the user's yes and there is no way to ask right now")
+        self._say("Asking you")
+        if not await confirm(question):
+            return _text("The user said no (or didn't answer). Don't do it, and don't look for another way.")
+        why = recheck()
+        if why:
+            return _refused(why)
+        now, _ = look_up()
+        if (found is None) != (now is None) or found and (found[0], _hwnd(found[1])) != (now[0], _hwnd(now[1])):
+            return _text("The screen changed while the user was answering, so nothing was done. Look again.")
+        return None
+
     async def _do(self, fn, *args) -> dict | None:
+        cancel = self.io.cancel
+
+        def run():
+            if cancel.is_set():
+                raise FailSafeException("stopped by the user")
+            fn(*args)
         try:
-            await asyncio.to_thread(fn, *args)
+            if self.stopped:
+                raise FailSafeException("stopped by the user")
+            await asyncio.to_thread(run)
             return None
         except Exception as e:
             if _is_failsafe(e):
-                self.stopped = True
+                if self.io.cancel is cancel:  # not a late answer about an earlier request
+                    self.stopped = True
                 self._say("Stopped by you")
-                return _text("Stopped: the user moved the mouse to the corner. Stop the task and tell the user.")
+                return _text("Stopped by the user. Stop the task and tell the user.")
             log.warning("screen action failed: %s", e)
             return _text(f"That action failed: {e}")
 
     # -- tools --------------------------------------------------------------
     async def look(self) -> dict:
+        if self.stopped:
+            return _refused("the user stopped this")
         self._say("Looking at the screen")  # first, so the HUD shrinks to its strip before the user needs the screen
         try:
             fg = self.io.foreground()
@@ -118,7 +180,6 @@ class ComputerTools:
         if tuple(shot.size) != tuple(self.io.size()):  # DPI mismatch: black boxes would land in the wrong place
             log.warning("screenshot %s != screen %s", shot.size, self.io.size())
             return _refused("the screenshot and window positions don't line up (display scaling)")
-        self.stopped = False
         img, n = redact(shot, wins, self.protect, self.home)
         _, _, sw, sh = self._scaled_size()
         img = img.convert("RGB").resize((sw, sh))
@@ -147,6 +208,12 @@ class ComputerTools:
             self._say("Refused: off-limits")
             return _refused(why)
         io_ = self.io
+        if action in ("click", "double_click", "drag") and hasattr(io_, "element"):
+            def find():
+                return io_.element(*pts[-1]), window_at(*pts[-1], io_.windows())
+            no = await self._allowed(find, lambda el, w: click_question(action, el, w), lambda: self._block_reason(pts))
+            if no:
+                return no
         what = {"move": "Moving the mouse", "drag": "Dragging", "scroll": "Scrolling", "click": "Clicking",
                 "double_click": "Double-clicking", "right_click": "Right-clicking"}[action]
         self._say(f"{what} at {int(x)},{int(y)}")  # first: the HUD shrinks to its strip before the click lands
@@ -167,6 +234,7 @@ class ComputerTools:
     async def keyboard(self, text: str | None = None, keys: str | None = None) -> dict:
         if not text and not keys:
             return _text("Give text to type or keys to press (e.g. 'ctrl+s', 'enter', 'win').")
+        text = text.replace("\r\n", "\n").replace("\r", "\n") if text else None
         kw = mentions_keyword(f"{text or ''} {keys or ''}", self.protect.keywords)
         if kw:
             return _refused(f"that text names protected material ({kw})")
@@ -175,6 +243,14 @@ class ComputerTools:
         if why:
             self._say("Refused: off-limits")
             return _refused(why)
+
+        def find():
+            return (self.io.focused() if hasattr(self.io, "focused") else None), self.io.foreground()
+        pressed = [{"control": "ctrl", "del": "delete", "return": "enter"}.get(k, k) for k in parts]
+        no = await self._allowed(find, lambda el, w: key_question([] if text else pressed, text, el, w),
+                                 lambda: self._block_reason(typing=bool(text), keys="+".join(parts) or None))
+        if no:
+            return no
         self._say(f"Typing “{text[:40]}”" if text else f"Pressing {'+'.join(parts)}")
         await asyncio.sleep(SETTLE)
         err = await (self._do(self.io.type_text, text) if text else self._do(self.io.hotkey, *parts))
@@ -199,7 +275,9 @@ class ComputerTools:
             return await self.look()
 
         @tool("mouse", "Use the mouse at screenshot coordinates. action = move | click | double_click | "
-              "right_click | drag (needs x2, y2) | scroll (amount: negative = down).",
+              "right_click | drag (needs x2, y2) | scroll (amount: negative = down). Jarvis asks the user itself "
+              "before clicking a button that says delete, send, buy or the like. It can't recognise a button without "
+              "a name, such as an icon: use ask_permission before clicking one of those that does such a thing.",
               {"type": "object", "required": ["action", "x", "y"], "properties": {
                   "action": {"type": "string", "enum": list(MOUSE_ACTIONS)},
                   "x": {"type": "number"}, "y": {"type": "number"}, "x2": {"type": "number"},
@@ -209,7 +287,8 @@ class ComputerTools:
                                     args.get("x2"), args.get("y2"), args.get("amount"))
 
         @tool("keyboard", "Type text into the active window, or press keys/shortcuts like 'enter', 'ctrl+s', "
-              "'alt+tab', 'win'. Give either text or keys.",
+              "'alt+tab', 'win'. Give either text or keys. A line break in text presses Enter, and Jarvis asks the user "
+              "itself when Enter or Delete could send or delete something.",
               {"type": "object", "properties": {"text": {"type": "string"}, "keys": {"type": "string"}}})
         async def _keyboard(args):
             return await self.keyboard(args.get("text"), args.get("keys"))

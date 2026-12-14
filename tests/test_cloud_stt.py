@@ -69,9 +69,9 @@ async def test_backs_off_after_failure_then_retries_cloud():
     assert n["cloud"] == 2
 
 
-def test_config_defaults_to_groq_and_key_not_in_config():
+def test_config_defaults_to_local_and_key_not_in_config():
     s = load_config().stt
-    assert s.cloud == "groq"
+    assert s.cloud == ""
     assert not hasattr(s, "api_key") and SttCfg().cloud == ""
 
 

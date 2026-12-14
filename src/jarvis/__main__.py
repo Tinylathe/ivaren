@@ -14,11 +14,21 @@ from jarvis.config import load_config
 log = logging.getLogger("jarvis")
 
 
+class DiagnosticFormatter(logging.Formatter):
+    """Keep request data, exception messages and third-party log output off disk."""
+
+    def format(self, record):
+        event = f"{record.module}.{record.funcName}:{record.lineno}"
+        if record.exc_info:
+            event += f" {record.exc_info[0].__name__}"
+        return f"{self.formatTime(record)} {record.levelname} {event}"
+
+
 def setup_logging(cfg, verbose: bool) -> None:
     cfg.paths.logs.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     fh = logging.FileHandler(cfg.paths.logs / "jarvis.log", encoding="utf-8")
-    fh.setFormatter(fmt)
+    fh.setFormatter(DiagnosticFormatter())
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
     root.addHandler(fh)
@@ -44,85 +54,65 @@ async def print_events(bus) -> None:
             print(f"  ! {e.get('message')}", flush=True)
 
 
-CONFIRMER: dict = {}  # filled with Assistant.confirm once the assistant exists
+# fn: Assistant.confirm and active: Assistant.active, once the assistant exists.
+# stop_screen ends a screen action; start_screen allows them again when a new request starts.
+CONFIRMER: dict = {}
 
 
-def build_tool_options(cfg, bus, extra_tools=None) -> dict:
-    from claude_agent_sdk import HookMatcher
-    from jarvis.config import PROJECT_ROOT
-    from jarvis.tools.hook import deny_unexpected, make_pre_tool_use_hook
-    from jarvis.tools.system_tools import create_jarvis_server
-    home = Path.home()
+def build_jarvis_tools(cfg, bus, extra_tools=None) -> list:
+    """Memory tools plus the on-screen ones, when there is a desktop."""
     extra_tools = list(extra_tools or [])
     try:
         from jarvis.computer.screen_io import Win32ScreenIO
         from jarvis.computer.tools import ComputerTools
-        computer = ComputerTools(Win32ScreenIO(), cfg.protect, home, publish=bus.publish,
+        computer = ComputerTools(Win32ScreenIO(), cfg.protect, Path.home(), publish=bus.publish,
                                  confirm_getter=lambda: CONFIRMER.get("fn"))
+        CONFIRMER["stop_screen"], CONFIRMER["start_screen"] = computer.stop, computer.begin_turn
         extra_tools += computer.mcp_tools()
     except Exception as e:  # no desktop session, missing pyautogui, ...
         log.warning("on-screen computer use unavailable: %s", e)
-    server, names = create_jarvis_server(cfg, extra_tools)
-    hook = make_pre_tool_use_hook(lambda: CONFIRMER.get("fn"), home=home, cwd=cfg.paths.workspace,
-                                  project=PROJECT_ROOT, publish=bus.publish, protect=cfg.protect)
+    return extra_tools
+
+
+def build_tool_options(cfg, server, names, hook) -> dict:
+    """The tools and the safety hook as Claude Agent SDK options."""
+    from claude_agent_sdk import HookMatcher
+    from jarvis.tools.hook import deny_unexpected
     return dict(tools=list(cfg.claude.tools), allowed_tools=[*cfg.claude.tools, *names],
-                mcp_servers={"jarvis": server}, add_dirs=[str(home)], can_use_tool=deny_unexpected,
+                mcp_servers={"jarvis": server}, add_dirs=[str(Path.home())], can_use_tool=deny_unexpected,
                 hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[hook], timeout=120)]})
 
 
 def build_responder(cfg, args, bus):
-    """Returns (responder, pool or None)."""
+    """Returns (responder, connections or None). Nothing is connected until connections.start()."""
     if args.echo:
         from jarvis.assistant import EchoResponder
         return EchoResponder(), None
-    from jarvis.claude.prompts import build_system_prompt
-    from jarvis.claude.runner import ClaudeResponder, ClaudeRunner, ClientPool, make_options
-    cfg.paths.workspace.mkdir(parents=True, exist_ok=True)
-    from jarvis.claude.router import Router, make_router_ask
-    from jarvis.claude.runner import make_ask
+    from jarvis.codex.server import CodexServer
+    from jarvis.config import user_config_path
+    from jarvis.connections import CHATGPT, Connections
+    from jarvis.engines import EngineSwitch, Shared, build_claude, build_codex, build_hook
     from jarvis.memory.conversations import ConversationIndex
-    from jarvis.memory.summarize import SUMMARY_SYSTEM_PROMPT
+    from jarvis.memory.rag import make_rag_search
     from jarvis.memory.tools import make_memory_tools
     from jarvis.memory.vault import Vault
+    from jarvis.setup_user import save_mode
+    from jarvis.tools.system_tools import create_jarvis_server, jarvis_tools
+    cfg.paths.workspace.mkdir(parents=True, exist_ok=True)
     vault = Vault(cfg.paths.vault)
     vault.ensure()
     index = ConversationIndex(cfg.paths.data / "conversations.db")
-    from jarvis.memory.rag import make_rag_search
     rag = make_rag_search(cfg.paths.data / "rag", cfg.nightly.embed_model)
-    tool_opts = build_tool_options(cfg, bus, make_memory_tools(vault, index, rag=rag))
-    pool = ClientPool(lambda tier, resume=None: make_options(cfg, tier, resume=resume,
-                                                             system_prompt=build_system_prompt(vault.about_me()),
-                                                             **tool_opts),
-                      warm=[cfg.tier("default"), cfg.tier("simple")])
-    ask, router_pool = make_router_ask(cfg, ClaudeRunner, ClientPool, make_options)
-    from jarvis.claude.usage import UsageTracker
-    from jarvis.reqlog import make_turn_logger
-    router = Router(cfg, ask)
-    usage = UsageTracker(cfg.paths.data / "usage.json")
-    runner = ClaudeRunner()
-
-    def on_rate_limit(info):
-        usage.update_from_event(info)
-        bus.publish("usage", windows={k: vars(w) for k, w in usage.snapshot().items()})
-    runner.on_rate_limit = on_rate_limit
-    responder = ClaudeResponder(cfg, runner, pool, route=router.route)
-    responder.router, responder.usage = router, usage
-    responder.cap = lambda tier: usage.apply_cap(tier, cfg.claude.cap_at_5h_utilization)
-    responder.on_turn_done = make_turn_logger(cfg.paths.logs / "requests.jsonl", router, bus.publish)
-    summary_ask, summary_pool = make_ask(cfg, cfg.tier("simple"), SUMMARY_SYSTEM_PROMPT)
-    responder.memory = (vault, index, summary_ask)
-    return responder, _Pools(pool, router_pool, summary_pool)
-
-
-class _Pools:
-    def __init__(self, *pools):
-        self.pools = pools
-
-    async def warm_up(self):
-        await asyncio.gather(*(p.warm_up() for p in self.pools))
-
-    async def close(self):
-        await asyncio.gather(*(p.close() for p in self.pools))
+    tools = jarvis_tools(cfg, build_jarvis_tools(cfg, bus, make_memory_tools(vault, index, rag=rag)))
+    hook = build_hook(cfg, bus, lambda: CONFIRMER.get("fn"), active=lambda: CONFIRMER.get("active", lambda: False)())
+    shared = Shared(cfg, bus, vault, tools, hook, build_tool_options(cfg, *create_jarvis_server(tools), hook))
+    codex = CodexServer()
+    switch = EngineSwitch(lambda mode: build_codex(shared, codex) if mode == CHATGPT else build_claude(shared, mode))
+    switch.memory = (vault, index, switch.summary_ask)
+    switch.usage = switch
+    connections = Connections(cfg.auth.mode, codex, on_use=switch.use, publish=bus.publish,
+                              save=lambda mode: save_mode(user_config_path(), mode))
+    return switch, connections
 
 
 class _Dashboard:
@@ -134,12 +124,13 @@ class _Dashboard:
         await self.runner.cleanup()
 
 
-async def start_dashboard(cfg, bus, assistant, mic, responder, on_window=None):
+async def start_dashboard(cfg, bus, assistant, mic, responder, key, on_window=None, connections=None):
     import aiohttp
     from jarvis.claude.usage import UsageTracker
     from jarvis.memory.conversations import ConversationIndex
     from jarvis.memory.rag import RagStore
     from jarvis.ui.data import WeatherCache, open_meteo_url, parse_open_meteo
+    from jarvis.memory.obsidian import Notes
     from jarvis.ui.provider import DashboardProvider
     from jarvis.ui.server import start_server
     from jarvis.ui.vitals import VitalsSampler
@@ -169,10 +160,11 @@ async def start_dashboard(cfg, bus, assistant, mic, responder, on_window=None):
         bus=bus, assistant=assistant, requests_path=cfg.paths.logs / "requests.jsonl",
         nightly_path=cfg.paths.data / "nightly_status.json",
         usage=lambda: {k: vars(w) for k, w in usage.snapshot().items()}, memory=memory,
-        weather=WeatherCache(fetch_weather), mic_level=lambda: getattr(mic, "level", 0.0), palette=cfg.ui.palette,
-        vitals=VitalsSampler(), time_offset_minutes=cfg.time_offset_minutes, on_window=on_window)
-    runner = await start_server(provider, cfg.ui.port)
-    print(f"Dashboard: http://127.0.0.1:{cfg.ui.port}", flush=True)
+        weather=WeatherCache(fetch_weather), mic_level=lambda: getattr(mic, "level", 0.0),
+        voice_level=lambda: getattr(getattr(assistant, "speaker", None), "level", 0.0), notes=Notes(cfg.paths.vault),
+        vitals=VitalsSampler(), time_offset_minutes=cfg.time_offset_minutes, on_window=on_window,
+        connections=connections)
+    runner = await start_server(provider, cfg.ui.port, key)
     return _Dashboard(runner, asyncio.create_task(provider.run()))
 
 
@@ -209,9 +201,9 @@ async def amain(args, desktop=None) -> int:
         chime = partial(play_chime, device=out_dev)
 
     print("Loading models...", flush=True)
-    responder, pool = build_responder(cfg, args, bus)
-    if pool:
-        warming = asyncio.create_task(pool.warm_up())
+    responder, connections = build_responder(cfg, args, bus)
+    if connections:
+        connecting = asyncio.create_task(connections.start())
     vad = load_vad()
     v = cfg.vad
     recorder = lambda q, start_timeout: record_utterance(  # noqa: E731
@@ -226,23 +218,44 @@ async def amain(args, desktop=None) -> int:
     if getattr(responder, "memory", None):
         from jarvis.memory.summarize import make_conversation_end
         vault, index, summary_ask = responder.memory
-        assistant.on_conversation_end = make_conversation_end(vault, index, summary_ask, responder.end, bus.publish)
+
+        async def file_conversation(conv):
+            await make_conversation_end(vault, index, summary_ask(conv), responder.end, bus.publish)(conv)
+        assistant.on_conversation_end = file_conversation
 
         async def recall_lookup(topic):
             return index.recent(1) if topic == "__last__" else index.search(topic)
         assistant.recall_lookup = recall_lookup
     elif hasattr(responder, "end"):
         assistant.on_conversation_end = responder.end
-    CONFIRMER["fn"] = assistant.confirm
-    if pool:
-        await warming
+    CONFIRMER["fn"], CONFIRMER["active"] = assistant.confirm, assistant.active
+    assistant.on_turn_start = lambda: CONFIRMER.get("start_screen", lambda: None)()
+    assistant.on_stop = lambda: CONFIRMER.get("stop_screen", lambda: None)()
+    if connections:
+        await connecting
+        if not connections.in_use:
+            problem = connections.items.get(connections.mode, {}).get("detail", "")
+            print(f"Not connected to an AI. {problem}".strip(), flush=True)
+            if desktop:
+                desktop.show_on_start = True  # the Connections panel is the next step
+            elif not args.serve:
+                print("Sign in with: python -m jarvis.connections chatgpt-account   (or claude-account)", flush=True)
+                await responder.close()
+                await connections.close()
+                return 1
 
     printer = asyncio.create_task(print_events(bus))
     dashboard = None
+    from jarvis.ui.server import new_key
+    key = desktop.key if desktop else new_key()
+    address = f"http://127.0.0.1:{cfg.ui.port}/#{key}"  # whoever has it controls Jarvis: shown in the console, never logged
     if cfg.ui.enabled and (args.serve or not args.no_ui):
         try:
-            dashboard = await start_dashboard(cfg, bus, assistant, mic, responder,
-                                              on_window=desktop.window_action if desktop else None)
+            dashboard = await start_dashboard(cfg, bus, assistant, mic, responder, key,
+                                              on_window=desktop.window_action if desktop else None,
+                                              connections=connections)
+            if not desktop:
+                print(f"Dashboard: {address}", flush=True)
         except OSError as e:  # e.g. port already in use: keep the assistant running without the dashboard
             log.warning("dashboard unavailable: %s", e)
             print(f"Dashboard unavailable ({e.strerror or e}). Change [ui] port in config.toml.", flush=True)
@@ -253,7 +266,7 @@ async def amain(args, desktop=None) -> int:
                 desktop.show_dashboard()
             else:
                 import webbrowser
-                webbrowser.open(f"http://127.0.0.1:{cfg.ui.port}")
+                webbrowser.open(address)
             return "Dashboard's up."
         if cmd == "hide_dashboard":
             if desktop:
@@ -276,6 +289,8 @@ async def amain(args, desktop=None) -> int:
         if hasattr(mic, "on_status"):
             mic.on_status = lambda st: desktop.on_state("lost" if st == "lost" else (assistant.state or "idle"))
         desktop.attach(assistant)
+    if connections:
+        connections.on_switched = assistant.switch_chat  # the new AI doesn't know what was said to the other one
 
     print("Jarvis is listening. Say 'hey jarvis'. Ctrl+C to quit.", flush=True)
     run = asyncio.create_task(assistant.run())
@@ -297,32 +312,16 @@ async def amain(args, desktop=None) -> int:
             state_watch.cancel()
         if desktop:
             desktop.quit()
-        if pool:
-            await pool.close()
+        if connections:
+            await responder.close()
+            await connections.close()
     return 0
-
-
-def _post_json(url: str, body: dict) -> bool:
-    import json
-    import urllib.request
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=3) as r:
-        return r.status == 200
-
-
-def show_running_dashboard(port: int, post=_post_json) -> bool:
-    """Second launch (desktop shortcut): bring up the running Jarvis's window instead of starting a copy."""
-    try:
-        return bool(post(f"http://127.0.0.1:{port}/api/action", {"action": "show_dashboard"}))
-    except Exception as e:
-        log.warning("could not reach the running Jarvis: %s", e)
-        return False
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="jarvis")
     ap.add_argument("--config", type=Path, default=None)
-    ap.add_argument("--echo", action="store_true", help="repeat what you said instead of asking Claude")
+    ap.add_argument("--echo", action="store_true", help="repeat what you said instead of asking an AI")
     ap.add_argument("--no-ui", action="store_true", help="no tray/dashboard (console only)")
     ap.add_argument("--serve", action="store_true", help="with --no-ui: still serve the dashboard at 127.0.0.1")
     ap.add_argument("--simulate", type=Path, nargs="+", help="feed WAV files instead of the microphone")
@@ -337,25 +336,21 @@ def main() -> None:
     make_dpi_aware()  # before any window exists: screenshots, rects and clicks all in physical pixels
     from jarvis.claude.no_console import hide_child_consoles
     hide_child_consoles()  # no empty "claude" console windows under pythonw
-    from jarvis.claude.auth import check_login, scrub_env
+    from jarvis.claude.auth import scrub_env
     removed = scrub_env(os.environ)  # never bill the API, even if a key is set
     cfg = load_config(args.config)
     setup_logging(cfg, args.verbose)
     if removed:
         log.warning("removed from Jarvis's environment: %s", ", ".join(removed))
     if not args.simulate:  # simulations may run beside the real Jarvis
-        from jarvis.single_instance import acquire
+        from jarvis.single_instance import acquire, request_show
         if acquire() is None:
-            if show_running_dashboard(cfg.ui.port):
+            if request_show():
                 sys.exit(0)
             msg = "Jarvis is already running (see the tray icon); not starting a second copy."
             log.warning(msg)
             print(msg, flush=True)
             sys.exit(0)
-    status = check_login(cfg.auth.mode)
-    print(status.message, flush=True)
-    if not status.ok and not args.echo:
-        sys.exit(1)
     try:
         if cfg.ui.enabled and not args.no_ui and not args.simulate:
             from jarvis.ui.desktop import DesktopApp
