@@ -11,12 +11,10 @@
     $target = if ($env:JARVIS_INSTALL_DIR) { $env:JARVIS_INSTALL_DIR } else { "$env:LOCALAPPDATA\Programs\Jarvis" }
 
     function Test-Jarvis([string]$Folder) {   # the same files the installer looks for
-        (Test-Path "$Folder\src\jarvis\__init__.py") -and (Test-Path "$Folder\setup.ps1")
+        (Test-Path -LiteralPath "$Folder\src\jarvis\__init__.py") -and (Test-Path -LiteralPath "$Folder\setup.ps1")
     }
-    if (Test-Path "$target\.git") { Write-Host "$target is a git folder. Update it with git, then run setup.ps1."; return }
-    $leftovers = "data", "logs", "models", ".venv", "src"   # what an uninstalled or interrupted Jarvis can leave
-    $foreign = @(Get-ChildItem $target -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $leftovers })
-    if (-not (Test-Jarvis $target) -and ($foreign -or (Get-ChildItem "$target\src" -ErrorAction SilentlyContinue))) {
+    if (Test-Path -LiteralPath "$target\.git") { Write-Host "$target is a git folder. Update it with git, then run setup.ps1."; return }
+    if ((Test-Path -LiteralPath $target) -and (-not (Test-Jarvis $target)) -and (Get-ChildItem -LiteralPath $target -Force -ErrorAction Stop)) {
         throw "$target contains something that isn't Jarvis, so nothing was changed. Move it away and try again."
     }
     $temp = Join-Path ([IO.Path]::GetTempPath()) "jarvis-install-$([guid]::NewGuid().ToString('N'))"
@@ -28,17 +26,17 @@
         $files = Get-ChildItem "$temp\files" -Directory | Select-Object -First 1
         if (-not $files -or -not (Test-Jarvis $files.FullName)) { throw "the download is incomplete, please try again" }
 
-        if (Test-Path "$target\scripts\stop-jarvis.ps1") {
+        if (Test-Path -LiteralPath "$target\scripts\stop-jarvis.ps1") {
             & powershell -NoProfile -ExecutionPolicy Bypass -File "$target\scripts\stop-jarvis.ps1"
         }
         # Replace the program only: your data, logs, downloaded models and settings stay.
         # The old program is kept until the new one is in place.
         New-Item -ItemType Directory -Force "$target\src" | Out-Null
         $program, $before = "$target\src\jarvis", "$temp\before"
-        if (Test-Path $program) { Copy-Item $program $before -Recurse; Remove-Item $program -Recurse -Force }
+        if (Test-Path -LiteralPath $program) { Copy-Item -LiteralPath $program $before -Recurse; Remove-Item -LiteralPath $program -Recurse -Force }
         try { Copy-Item "$($files.FullName)\*" $target -Recurse -Force }
         catch {
-            Remove-Item $program -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $program -Recurse -Force -ErrorAction SilentlyContinue
             if (Test-Path $before) { Copy-Item $before $program -Recurse -Force }
             throw
         }

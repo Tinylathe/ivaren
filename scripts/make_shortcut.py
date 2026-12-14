@@ -38,7 +38,10 @@ def main() -> None:
     import win32com.client
     shell = win32com.client.Dispatch("WScript.Shell")
     desktop = Path(shell.SpecialFolders("Desktop"))
-    lnk = shell.CreateShortcut(str(desktop / "Jarvis.lnk"))
+    path = desktop / "Jarvis.lnk"
+    lnk = shell.CreateShortcut(str(path))
+    if path.exists() and Path(lnk.WorkingDirectory) != ROOT:
+        raise FileExistsError("Another copy already has a Desktop shortcut. It was left alone.")
     lnk.TargetPath = str(ROOT / ".venv" / "Scripts" / "pythonw.exe")
     lnk.Arguments = "-m jarvis --show"
     lnk.WorkingDirectory = str(ROOT)

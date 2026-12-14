@@ -68,3 +68,15 @@ def test_obsidian_list_that_cannot_be_read_is_left_alone(tmp_path):
     (config / "obsidian.json").write_text("{broken", encoding="utf-8")
     assert connect(tmp_path / "notes", config).returncode != 0
     assert (config / "obsidian.json").read_text(encoding="utf-8") == "{broken"
+
+
+@pytest.mark.parametrize("item", ["personal.txt", "src/other.py", ".venv/keep.txt", "models/keep.bin"])
+def test_terminal_install_refuses_foreign_folder(tmp_path, monkeypatch, item):
+    keep = tmp_path / item
+    keep.parent.mkdir(parents=True, exist_ok=True)
+    keep.write_text("keep")
+    monkeypatch.setenv("JARVIS_INSTALL_DIR", str(tmp_path))
+    monkeypatch.setenv("JARVIS_INSTALL_ZIP", "invalid://never-download")
+    result = powershell("-File", ROOT / "install.ps1")
+    assert result.returncode and "nothing was changed" in result.stderr
+    assert keep.read_text() == "keep"

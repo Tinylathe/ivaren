@@ -21,7 +21,7 @@ function Get-SignedDownload([string]$Url, [string]$Name, [string]$Publisher) {
 
 function Get-JarvisTask([string]$Root) {
     # Jarvis's scheduled tasks, but only the ones that start the copy in this folder.
-    Get-ScheduledTask -TaskName "Jarvis", "Jarvis Nightly" -ErrorAction SilentlyContinue | Where-Object {
+    Get-ScheduledTask -TaskPath "\" -TaskName "Jarvis", "Jarvis Nightly" -ErrorAction SilentlyContinue | Where-Object {
         @($_.Actions | Where-Object { "$($_.WorkingDirectory)".TrimEnd('\') -ieq $Root.TrimEnd('\') }).Count
     }
 }

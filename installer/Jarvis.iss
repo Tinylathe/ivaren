@@ -147,8 +147,7 @@ begin
   Result := FileExists(Folder + '\src\jarvis\__init__.py') and FileExists(Folder + '\setup.ps1');
 end;
 
-function HasForeignFiles(const Folder: String; const OurNames: String): Boolean;
-{ OurNames: what an uninstalled or interrupted Jarvis can leave behind, as '|a|b|' }
+function HasForeignFiles(const Folder: String): Boolean;
 var
   Found: TFindRec;
 begin
@@ -156,7 +155,7 @@ begin
   if FindFirst(Folder + '\*', Found) then
   try
     repeat
-      if (Found.Name <> '.') and (Found.Name <> '..') and (Pos('|' + Lowercase(Found.Name) + '|', OurNames) = 0) then
+      if (Found.Name <> '.') and (Found.Name <> '..') then
         Result := True;
     until Result or not FindNext(Found);
   finally
@@ -171,7 +170,7 @@ var
 begin
   Result := '';
   App := ExpandConstant('{app}');
-  if not IsJarvis(App) and (HasForeignFiles(App, '|data|logs|models|.venv|src|') or HasForeignFiles(App + '\src', '|')) then
+  if DirExists(App + '\.git') or (not IsJarvis(App) and HasForeignFiles(App)) then
   begin
     Result := 'The folder ' + App + ' contains something that isn''t Jarvis, so nothing was changed.' + #13#10#13#10 +
       'Move or rename that folder, then run JarvisSetup again.';
