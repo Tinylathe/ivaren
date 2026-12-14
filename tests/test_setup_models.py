@@ -2,29 +2,41 @@
 import jarvis.setup_models as sm
 
 
-def test_broken_wake_word_model_is_downloaded_again(tmp_path, monkeypatch):
-    import openwakeword.utils
-    (tmp_path / "hey.onnx").write_text("half")
-    (tmp_path / "hey.tflite").write_text("half")
-    calls = []
+import pytest
 
-    def download(names, folder):   # like openWakeWord: only looks at whether the .tflite exists
-        calls.append(names)
-        if not (tmp_path / "hey.tflite").exists():
-            (tmp_path / "hey.tflite").write_text("whole")
-            (tmp_path / "hey.onnx").write_text("whole")
+
+@pytest.mark.parametrize("name", ["hey_jarvis_v0.1.onnx", *sm.WAKE_PARTS])
+@pytest.mark.parametrize("missing", [True, False])
+def test_wake_word_repairs_each_companion(tmp_path, monkeypatch, name, missing):
+    import openwakeword.utils
+    files = [tmp_path / n for n in ("hey_jarvis_v0.1.onnx", *sm.WAKE_PARTS)]
+    for f in files:
+        f.write_text("whole")
+        if f.name != "silero_vad.onnx":
+            f.with_suffix(".tflite").touch()
+    if missing:
+        (tmp_path / name).unlink()
+    else:
+        (tmp_path / name).write_text("half")
+
+    def download(names, folder):
+        for f in files:
+            marker = f if f.name == "silero_vad.onnx" else f.with_suffix(".tflite")
+            if not marker.exists():
+                marker.touch()
+                f.write_text("whole")
 
     monkeypatch.setattr(openwakeword.utils, "download_models", download)
-    monkeypatch.setattr(sm, "_complete", lambda f: f.read_text() == "whole")
-    assert sm._wake_word("hey", tmp_path)
-    assert len(calls) == 2
+    monkeypatch.setattr(sm, "_complete", lambda f: f.exists() and f.read_text() == "whole")
+    assert sm._wake_word("hey_jarvis", tmp_path)
+    assert all(sm._complete(f) for f in files)
 
 
 def test_wake_word_that_stays_broken_is_reported(tmp_path, monkeypatch):
     import openwakeword.utils
     monkeypatch.setattr(openwakeword.utils, "download_models",
-                        lambda names, folder: (tmp_path / "hey.onnx").write_text("half"))
-    assert not sm._wake_word("hey", tmp_path)
+                        lambda names, folder: (tmp_path / "hey_jarvis_v0.1.onnx").write_text("half"))
+    assert not sm._wake_word("hey_jarvis", tmp_path)
 
 
 def test_broken_voice_is_downloaded_again(tmp_path, monkeypatch):
@@ -46,3 +58,16 @@ def test_broken_voice_is_downloaded_again(tmp_path, monkeypatch):
 def test_truncated_model_is_not_complete(tmp_path):
     (tmp_path / "x.onnx").write_bytes(b"\x08\x07half a model")
     assert not sm._complete(tmp_path / "x.onnx")
+
+
+@pytest.mark.parametrize("name", ["config.json", "tokenizer.json", "vocabulary.txt"])
+def test_whisper_requires_companions(tmp_path, monkeypatch, name):
+    import faster_whisper
+    monkeypatch.setattr(faster_whisper, "WhisperModel", lambda *a, **kw: object())
+    for f in ("config.json", "tokenizer.json", "vocabulary.txt"):
+        (tmp_path / f).write_text("{}")
+    assert sm._whisper_complete(tmp_path)
+    (tmp_path / name).write_text("")
+    assert not sm._whisper_complete(tmp_path)
+    (tmp_path / name).unlink()
+    assert not sm._whisper_complete(tmp_path)

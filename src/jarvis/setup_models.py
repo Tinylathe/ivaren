@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,13 +28,13 @@ WAKE_PARTS = ("melspectrogram.onnx", "embedding_model.onnx", "silero_vad.onnx") 
 def _wake_word(model: str, folder: Path | None = None) -> bool:
     import openwakeword.utils
     folder = folder or Path(openwakeword.utils.__file__).parent / "resources" / "models"
+    entry = openwakeword.MODELS.get(model)
+    if not entry:
+        return False
+    word = Path(entry["download_url"]).with_suffix(".onnx").name
     for _ in range(2):
         openwakeword.utils.download_models([model], str(folder))
-        words = [f for f in folder.glob(f"{model}*.onnx")]  # its name ends with a version, such as hey_jarvis_v0.1
-        broken = [f for f in {*words, *(folder / p for p in WAKE_PARTS)} if not _complete(f)]
-        if not words:
-            (folder / f"{model}_v0.1.tflite").unlink(missing_ok=True)
-            continue
+        broken = [folder / name for name in (word, *WAKE_PARTS) if not _complete(folder / name)]
         if not broken:
             return True
         for f in broken:   # openWakeWord downloads both kinds again when the .tflite is missing
@@ -72,8 +71,8 @@ def _whisper_complete(folder: Path) -> bool:
             json.loads((folder / name).read_text(encoding="utf-8"))
         if not any(f.stat().st_size for f in folder.glob("vocabulary.*")):
             return False
-        import ctranslate2
-        ctranslate2.models.Whisper(str(folder), device="cpu")
+        from faster_whisper import WhisperModel
+        WhisperModel(str(folder), device="cpu", compute_type="int8", local_files_only=True)
         return True
     except Exception:
         return False
@@ -84,7 +83,11 @@ def _whisper(folder: Path, model: str) -> bool:
         return True
     print(f"  whisper {model}")
     from faster_whisper import download_model
-    shutil.rmtree(folder, ignore_errors=True)  # a part of an earlier download would be trusted otherwise
+    # The model name comes from user settings. Never clear a user-supplied directory.
+    if not model or model in (".", "..") or Path(model).name != model or folder.is_symlink():
+        return False
+    for name in ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt", "vocabulary.json", "preprocessor_config.json"):
+        (folder / name).unlink(missing_ok=True)
     try:
         download_model(model, output_dir=str(folder))
     except Exception as e:
