@@ -2,7 +2,7 @@
 
 A voice **and** text assistant for Windows that can actually use your PC. Say **"Hey Jarvis"** or type in its
 window, ask anything, and it answers using your ChatGPT or Claude plan. It can open apps, click and type on your screen while you watch,
-manage files, search the web and remember past conversations, with hard safety limits you control.
+manage files, search the web and remember past conversations, with safeguards you can configure.
 
 Free and open source (MIT). Windows 10/11 only.
 
@@ -32,6 +32,10 @@ irm https://raw.githubusercontent.com/Tinylathe/jarvis/main/install.ps1 | iex
 
 Both ways install Jarvis for you only, in `%LOCALAPPDATA%\Programs\Jarvis`, without administrator rights. They add what
 is missing: Python 3.11, the voice models and, on some PCs, Microsoft's WebView2 and C++ libraries.
+
+Setup checks Python package downloads against locked SHA-256 checksums and checks publisher
+signatures on programs it downloads directly. The terminal installer trusts GitHub HTTPS for the
+Jarvis source ZIP. It has no independent checksum or signature. Voice models are checked by loading them.
 
 **To update**, do the same again: your settings, sign-in and memory stay.
 **To uninstall**, use Windows Settings > Apps > Jarvis. After a terminal install, run
@@ -67,9 +71,9 @@ rather than Claude plans. If you want to be sure to stay within them, choose Cha
 
 ### Optional: better speech recognition
 
-Run `Install-Jarvis.bat` in Jarvis's folder (or use the terminal install) and paste a free
-[Groq](https://console.groq.com/keys) key: your voice is transcribed by Groq's large
-Whisper model (much better with accents, ~0.5 s). Without it, recognition runs fully on your PC.
+Speech recognition starts on your PC. To send clips to [Groq](https://console.groq.com/keys),
+run `Install-Jarvis.bat` and answer yes to the speech question. Enter a key if asked.
+A key alone never enables Groq. Run setup again and answer no to switch it off.
 
 ## Using it
 
@@ -86,9 +90,19 @@ Whisper model (much better with accents, ~0.5 s). Without it, recognition runs f
 
 ## Safety
 
-Jarvis can delete, install, send or run things only after you say **"yes" out loud**. Some places are off-limits
-whatever is asked: Windows system folders and tools, its own folder, secret folders, and **any private folders and
-names you list**. Add them in `%APPDATA%\Jarvis\config.toml`:
+Jarvis asks for a clear spoken **yes** before deleting files, installing software, sending data,
+running scripts or shutting down. It also asks before replacing a nonempty file outside its workspace
+or cutting more than 200 characters or half a file. Small edits usually go ahead.
+It checks named buttons such as Send, Buy and Delete and risky keys such as Delete or Enter where
+they could submit something. Windows can leave a button unnamed, especially an icon. Jarvis can
+miss that action. Watch the screen while it works.
+
+Silence, an unclear reply or "I didn't say yes" means no. **Stop** cancels the current request and any
+pending question until your next request. It cannot undo an action already taken. **Mute** keeps
+the microphone off for requests and confirmations. You can still type. Unmute to answer a question
+within 45 seconds or Jarvis declines.
+
+You can block private folders and names. Add them in `%APPDATA%\Jarvis\config.toml`:
 
 ```toml
 [protect]
@@ -102,7 +116,7 @@ Details and limits: [SECURITY.md](SECURITY.md).
 ## What leaves your PC
 
 Your requests, and the screenshots and files Jarvis reads for them, go to the AI you use: OpenAI (ChatGPT) or
-Anthropic (Claude). Optional: voice clips to Groq if you added a Groq key; your city to
+Anthropic (Claude). Optional: voice clips to Groq if you opted in during setup; your city to
 Open-Meteo for the weather. Wake-word detection, the voice and (without Groq) speech recognition run locally.
 
 ## Settings
@@ -124,6 +138,10 @@ file; don't edit it, updates replace it). Useful keys:
 | `time_offset_minutes` | correct a wrong PC clock |
 
 ## Troubleshooting
+
+The window uses a local server with a new key on each start. Keep its URL private.
+The new `logs\jarvis.log` entries contain diagnostic locations and error types and are safe to share.
+Check for older entries before sharing an existing log. **Keep `logs\requests.jsonl` private.** It contains your requests.
 
 | Problem | Fix |
 |---|---|
