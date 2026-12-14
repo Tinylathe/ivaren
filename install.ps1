@@ -1,13 +1,13 @@
 # Installs (or updates) Jarvis from a terminal. Open PowerShell and paste:
-#   irm https://raw.githubusercontent.com/yss-amr1/jarvis/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/Tinylathe/jarvis/main/install.ps1 | iex
 # It puts Jarvis in %LOCALAPPDATA%\Programs\Jarvis, for you only, then starts setup.ps1, which asks a few questions.
-# Prefer clicking? Get JarvisSetup.exe: https://github.com/yss-amr1/jarvis/releases/latest
+# Prefer clicking? Get JarvisSetup.exe: https://github.com/Tinylathe/jarvis/releases/latest
 & {
     $ErrorActionPreference = "Stop"
     $ProgressPreference = "SilentlyContinue"
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     # The JARVIS_INSTALL_ settings are only used by tests.
-    $source = if ($env:JARVIS_INSTALL_ZIP) { $env:JARVIS_INSTALL_ZIP } else { "https://github.com/yss-amr1/jarvis/archive/refs/heads/main.zip" }
+    $source = if ($env:JARVIS_INSTALL_ZIP) { $env:JARVIS_INSTALL_ZIP } else { "https://github.com/Tinylathe/jarvis/archive/refs/heads/main.zip" }
     $target = if ($env:JARVIS_INSTALL_DIR) { $env:JARVIS_INSTALL_DIR } else { "$env:LOCALAPPDATA\Programs\Jarvis" }
 
     if (Test-Path "$target\.git") { Write-Host "$target is a git folder. Update it with git, then run setup.ps1."; return }

@@ -6,13 +6,17 @@ manage files, search the web and remember past conversations, with hard safety l
 
 Free and open source (MIT). Windows 10/11 only.
 
+![Jarvis's window. On the left, a glowing loop that moves with what Jarvis is doing. On the right, the chat, where Jarvis asks for a spoken yes before deleting a file.](docs/pictures/window.webp)
+
+The loop turns and vibrates with what Jarvis is doing: listening, thinking, speaking, or waiting for your answer.
+
 ## Install
 
 You need Windows 10 or 11, an internet connection and about 3 GB of space. It takes 5 to 15 minutes. Pick one way:
 
 ### Download the installer (no coding needed)
 
-1. Download **[JarvisSetup.exe](https://github.com/yss-amr1/jarvis/releases/latest/download/JarvisSetup.exe)** and open it.
+1. Download **[JarvisSetup.exe](https://github.com/Tinylathe/jarvis/releases/latest/download/JarvisSetup.exe)** and open it.
 2. Windows may show "Windows protected your PC", because the installer has no paid certificate. Click **More info**,
    then **Run anyway**. You can read everything it does: [installer/Jarvis.iss](installer/Jarvis.iss) and
    [setup.ps1](setup.ps1).
@@ -23,7 +27,7 @@ You need Windows 10 or 11, an internet connection and about 3 GB of space. It ta
 Open **PowerShell** and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/yss-amr1/jarvis/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Tinylathe/jarvis/main/install.ps1 | iex
 ```
 
 Both ways install Jarvis for you only, in `%LOCALAPPDATA%\Programs\Jarvis`, without administrator rights. They add what
