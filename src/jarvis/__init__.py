@@ -1,2 +1,2 @@
-"""Jarvis — personal voice assistant. Personal use only; uses the local Claude Code login."""
-__version__ = "0.1.0"
+"""Jarvis — personal voice assistant. Personal use only; uses your own ChatGPT or Claude sign-in."""
+__version__ = "0.2.0"

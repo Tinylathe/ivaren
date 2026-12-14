@@ -1,10 +1,10 @@
-"""Sign-in for the Claude engine.
+"""Sign-in checks for Jarvis's AI.
 
-Two modes ([auth] mode in config.toml):
+Three modes ([auth] mode in config.toml):
 - "claude-account" (default): the local Claude Code subscription login; any API key in the environment is removed,
   so it can never silently bill the API.
 - "anthropic-key": an Anthropic API key, read only from JARVIS_ANTHROPIC_API_KEY (a deliberate opt-in).
-
+- "chatgpt-account": a ChatGPT plan through Codex, see connections.py and codex/server.py.
 
 We ask the CLI (`claude auth status`) and read only `loggedIn` / `authMethod` / `loginExpiresAt`.
 Credential files are never opened.
@@ -38,7 +38,7 @@ def scrub_env(env: MutableMapping[str, str]) -> list[str]:
     return removed
 
 
-MODES = ("claude-account", "anthropic-key")
+MODES = ("claude-account", "anthropic-key", "chatgpt-account")
 KEY_VAR = "JARVIS_ANTHROPIC_API_KEY"
 
 
@@ -75,6 +75,11 @@ def check_login(mode: str = "claude-account", run: Callable = subprocess.run) ->
                                f"No Anthropic API key found. Set the {KEY_VAR} environment variable "
                                "(run Install-Jarvis.bat again to enter it).")
         return LoginStatus(True, cli_path(), "api-key", "Using your Anthropic API key (pay-per-use).")
+    if mode == "chatgpt-account":  # whether someone is signed in is known only once Codex runs
+        from jarvis.codex.server import codex_cli
+        cli = codex_cli()
+        return LoginStatus(bool(cli), cli, "chatgpt", "Using your ChatGPT plan." if cli else
+                           "Codex isn't installed. Run Install-Jarvis.bat again to add it.")
     return LoginStatus(False, None, None, f"Unknown sign-in mode '{mode}'. Use one of: {', '.join(MODES)}.")
 
 

@@ -41,7 +41,9 @@ CHAT_MAX_CHARS = 4000
 class DashboardProvider:
     def __init__(self, *, bus, assistant, requests_path: Path, nightly_path: Path, usage: Callable[[], dict],
                  memory: Callable[[], dict], weather, mic_level: Callable[[], float], palette: str,
-                 vitals=None, on_window: Callable[[str], None] | None = None, time_offset_minutes: float = 0) -> None:
+                 vitals=None, on_window: Callable[[str], None] | None = None, time_offset_minutes: float = 0,
+                 connections=None) -> None:
+        self.connections = connections
         self.time_offset_minutes = time_offset_minutes
         self.bus, self.assistant = bus, assistant
         self.requests_path, self.nightly_path = requests_path, nightly_path
@@ -77,6 +79,7 @@ class DashboardProvider:
                 "vitals": self._vitals_last, "weather": self._weather_last, "memory": self.memory(),
                 "nightly": nightly, "palette": self.palette, "log": list(self._log), "ts": time.time(),
                 "time_offset_minutes": self.time_offset_minutes,
+                "connections": self.connections.snapshot() if self.connections else None,
                 # pages show UTC + this, so the browser engine's own time-zone idea doesn't matter
                 "clock_offset_minutes": time.localtime().tm_gmtoff / 60 + self.time_offset_minutes}
 
@@ -90,6 +93,8 @@ class DashboardProvider:
         if name == "new_chat":
             self.assistant.new_chat()
             return True
+        if name in ("connect", "cancel_connect", "disconnect", "use_ai", "check_connections"):
+            return bool(self.connections) and self.connections.act(name, value)
         if name in ("mute", "unmute"):
             self.assistant.set_muted(name == "mute")
         elif name == "interrupt" and hasattr(self.assistant, "interrupt"):

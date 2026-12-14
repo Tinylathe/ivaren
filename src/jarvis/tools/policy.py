@@ -37,10 +37,11 @@ def _system_roots() -> list[Path]:
 
 
 SECRET_HOME_DIRS = [
-    ".claude", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker",
+    ".claude", ".codex", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker",
     r"AppData\Local\Google\Chrome\User Data", r"AppData\Local\Microsoft\Edge\User Data",
     r"AppData\Local\BraveSoftware", r"AppData\Roaming\Mozilla\Firefox\Profiles",
     r"AppData\Roaming\Opera Software", r"AppData\Roaming\Microsoft\Credentials",
+    ".jarvis", r"AppData\Roaming\Jarvis",  # Jarvis's own sign-in and limits
     r"AppData\Local\Microsoft\Credentials", r"AppData\Roaming\Microsoft\Protect",
     r"AppData\Roaming\Microsoft\Crypto", r"AppData\Local\Microsoft\Vault",
 ]
@@ -94,7 +95,7 @@ def normalize_path(raw: str, cwd: Path, home: Path) -> Path | None:
     return Path(_long_path(norm))
 
 
-SECRET_MARKERS = [".claude", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker", r"chrome\user data",
+SECRET_MARKERS = [".claude", ".codex", ".jarvis", r"roaming\jarvis", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker", r"chrome\user data",
                   r"edge\user data", "bravesoftware", r"firefox\profiles", "opera software", r"microsoft\credentials",
                   r"microsoft\protect", r"microsoft\crypto", r"microsoft\vault"]
 
@@ -286,6 +287,10 @@ def _touches_protected(tool: str, args: dict, home: Path, cwd: Path, protect) ->
             if m:
                 cur = normalize_path(m.group(2), cur, home) or cur
                 continue
+            for tok in _TOKEN.findall(seg):  # a bare name in the current folder: cd Documents; dir Taxes
+                p = normalize_path(tok, cur, home) if protect.paths and tok.strip("\"'()[],;") else None
+                if p is not None and _in_protected(p, protect):
+                    return True
             targets = []
             for tok in _path_tokens(seg):
                 p = normalize_path(tok, cur, home)

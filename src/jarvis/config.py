@@ -55,7 +55,7 @@ class SttCfg:
 
 @dataclass(frozen=True)
 class AuthCfg:
-    mode: str = "claude-account"   # claude-account | anthropic-key
+    mode: str = "claude-account"   # claude-account | chatgpt-account | anthropic-key
 
 
 @dataclass(frozen=True)
@@ -160,6 +160,7 @@ class Config:
     protect: ProtectCfg = field(default_factory=ProtectCfg)
     hud: HudCfg = field(default_factory=HudCfg)
     auth: AuthCfg = AuthCfg()
+    codex_tiers: dict[str, Tier] = field(default_factory=dict)
 
     def tier(self, name: str | None) -> Tier:
         return self.claude.tiers.get((name or "").lower(), self.claude.tiers["default"])
@@ -229,6 +230,10 @@ def load_config(path: Path | None = None, user: bool = True) -> Config:
         if tier not in tiers:
             raise ConfigError(f"override '{phrase}' points to unknown tier '{tier}'")
 
+    # Same tier names as Claude's; a tier that isn't listed uses the ChatGPT account's own default model.
+    x = raw.get("codex", {}).get("tiers", {})
+    codex_tiers = {n: Tier(x.get(n, {}).get("model", ""), _effort(x.get(n, {}).get("effort"))) for n in tiers}
+
     p = raw.get("paths", {})
     paths = PathsCfg(*(_path(p.get(k, d), root) for k, d in (
         ("workspace", "~/JarvisWorkspace"), ("vault", "~/JarvisVault"),
@@ -248,6 +253,7 @@ def load_config(path: Path | None = None, user: bool = True) -> Config:
         tts=_section(TtsCfg, t, voice=_path(t.get("voice", str(TtsCfg.voice)), root)),
         confirm_timeout_seconds=float(raw.get("confirm", {}).get("timeout_seconds", 10)),
         claude=claude,
+        codex_tiers=codex_tiers,
         paths=paths,
         ui=_section(UiCfg, raw.get("ui", {})),
         weather=_section(WeatherCfg, raw.get("weather", {})),

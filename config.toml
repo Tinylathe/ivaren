@@ -21,7 +21,8 @@ end_silence_seconds = 1.1
 start_timeout_seconds = 5.0
 max_utterance_seconds = 20.0
 
-# How Jarvis signs in to Claude: "claude-account" (Claude Pro/Max login, never an API key)
+# Which AI Jarvis uses. Easiest: pick it in Jarvis's window, under Connections.
+# "chatgpt-account" (your ChatGPT plan, through Codex), "claude-account" (Claude Pro/Max login, never an API key)
 # or "anthropic-key" (pay-per-use key from the JARVIS_ANTHROPIC_API_KEY environment variable).
 [auth]
 mode = "claude-account"
@@ -78,6 +79,29 @@ description = "complex coding or architecture, long research, tricky problems"
 model = "opus"
 effort = "high"
 description = "only when explicitly asked to think hard / use the best model, or clearly very hard"
+
+# The same tiers when Jarvis uses a ChatGPT plan. A model your plan doesn't have (or "") = your account's default.
+# Effort: low | medium | high | xhigh. There is no router call here, so every request costs one message of your plan:
+# requests use "default" unless you say one of the phrases below.
+[codex.tiers.simple]
+model = "gpt-6-luna"
+effort = "low"
+
+[codex.tiers.default]
+model = "gpt-6.2-sol"
+effort = "low"
+
+[codex.tiers.hard]
+model = "gpt-6.2-sol"
+effort = "high"
+
+[codex.tiers.heavy]
+model = ""
+effort = "medium"
+
+[codex.tiers.max]
+model = ""
+effort = "high"
 
 # Spoken overrides: phrase -> tier. Matched at the start or end of the request, removed before sending.
 [claude.overrides]

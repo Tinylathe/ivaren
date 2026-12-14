@@ -57,6 +57,21 @@ main { position: relative; display: grid; grid-template-columns: 340px 1fr 340px
 .hours div { border: 1px solid var(--line-2); padding: 4px 0; text-align: center; font: 11px var(--mono); }
 .hours div span { display: block; color: var(--muted); font-size: 10px; }
 
+.conns { list-style: none; margin: 0; padding: 0; }
+.conns li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+.conns li:first-child { border-top: 0; padding-top: 0; }
+.conns li:last-child { padding-bottom: 0; }
+.conns div { flex: 1; min-width: 0; }
+.conns b { display: block; font: 600 13px var(--sans); }
+.conns span { color: var(--muted); font-size: 12px; }
+.conns li[data-use="true"] b::after { content: "IN USE"; margin-left: 8px; padding: 1px 6px; font: 10px var(--mono); letter-spacing: .1em; color: var(--bg); background: var(--accent); }
+.conns .problem { color: var(--warn); }
+.conns button { min-height: 32px; white-space: nowrap; }
+.conns button.main { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.conns button.main:hover { color: var(--bg); filter: brightness(1.12); }
+.conns button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
 .meter { margin: 8px 0; }
 .meter .row { display: flex; justify-content: space-between; font: 10px var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
 .meter .row b { color: var(--text); font-weight: 500; }
@@ -120,6 +135,7 @@ body[data-state="listening"] .spin, body[data-state="followup"] .spin { animatio
 @media (max-width: 1180px) {
   body { overflow: auto; }
   main { grid-template-columns: 1fr; height: auto; }
+  .no-ai main > .col:last-child { order: -1; }  /* nothing works before this choice, so it comes first */
 }
 
 /* ---------- chat (typed or spoken) ---------- */

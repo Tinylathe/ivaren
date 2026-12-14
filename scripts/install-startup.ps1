@@ -10,5 +10,5 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
     -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName "Jarvis" -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
-    -Description "Jarvis voice assistant (personal use). Uses your local Claude Code login." -Force | Out-Null
+    -Description "Jarvis voice assistant (personal use). Uses your own ChatGPT or Claude sign-in." -Force | Out-Null
 Write-Host "Jarvis will start 30 s after you log in. Disable with scripts\uninstall-startup.ps1"

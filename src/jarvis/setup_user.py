@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import tomllib
 import urllib.parse
 import urllib.request
@@ -77,6 +78,31 @@ def update_user_config(path: Path, mode: str | None = None, weather: dict | None
         raw["weather"] = dict(weather)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(_dump(raw), encoding="utf-8")
+
+
+def save_mode(path: Path, mode: str) -> None:
+    """Change only [auth] mode; the user's other settings and comments stay as they are."""
+    if mode not in MODES:
+        raise ValueError(f"unknown sign-in mode {mode!r}")
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    start = next((i for i, s in enumerate(lines) if re.match(r"\s*\[auth\]\s*(#.*)?$", s)), None)
+    new = f'mode = "{mode}"'
+    if start is None:
+        lines += ([""] if lines and lines[-1].strip() else []) + ["[auth]", new]
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if re.match(r"\s*\[", lines[i])), len(lines))
+        at = next((i for i in range(start + 1, end) if re.match(r"\s*mode\s*=", lines[i])), None)
+        if at is None:
+            lines.insert(start + 1, new)
+        else:
+            lines[at] = new
+    text = "\n".join(lines) + "\n"
+    if tomllib.loads(text).get("auth", {}).get("mode") != mode:  # an unusual layout: never save a broken file
+        raise ValueError(f"couldn't update {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
 
 
 def main() -> int:

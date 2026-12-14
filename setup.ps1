@@ -82,11 +82,13 @@ Invoke-Step "Voice models (wake word, speech recognition, voice)" {
 # --- Questions -----------------------------------------------------------------
 if (-not $NoQuestions) {
     Write-Host ""
-    Write-Host "How should Jarvis sign in to Claude?" -ForegroundColor Yellow
-    Write-Host "  1) My Claude account (Pro or Max subscription)  - recommended"
-    Write-Host "  2) An Anthropic API key (pay per use)"
-    $choice = Ask "Choose 1 or 2" "1"
-    $mode = if ($choice -eq "2") { "anthropic-key" } else { "claude-account" }
+    Write-Host "Which AI should Jarvis use? (You can connect both and switch later, in Jarvis's window.)" -ForegroundColor Yellow
+    Write-Host "  1) ChatGPT: Free, Go, Plus or Pro plan  (Free has a small limit)"
+    Write-Host "  2) Claude: Pro or Max plan"
+    Write-Host "  3) An Anthropic API key (pay per use)"
+    Write-Host "  4) Decide later (or keep the current one)"
+    $modes = @{ "1" = "chatgpt-account"; "2" = "claude-account"; "3" = "anthropic-key" }
+    $mode = $modes[(Ask "Choose 1, 2, 3 or 4" "4")]
 
     if ($mode -eq "anthropic-key") {
         $key = Read-Secret "Paste your Anthropic API key (starts with sk-ant-; it stays hidden)"
@@ -112,20 +114,13 @@ if (-not $NoQuestions) {
 
     Write-Host ""
     $city = Ask "Your city, for the weather panel (or Enter to skip)"
-    $cityArgs = if ($city) { @("--city", $city) } else { @() }
-    Invoke-Step "Save your settings" { & $Py -m jarvis.setup_user --mode $mode @cityArgs }
+    $settings = @()
+    if ($mode) { $settings += "--mode", $mode }
+    if ($city) { $settings += "--city", $city }
+    if ($settings) { Invoke-Step "Save your settings" { & $Py -m jarvis.setup_user @settings } }
 
-    if ($mode -eq "claude-account") {
-        Invoke-Step "Sign in to your Claude account" {
-            $cli = (& $Py -c "from jarvis.claude.auth import cli_path; print(cli_path() or '')").Trim()
-            if (-not $cli) { throw "Claude CLI not found in the installed packages." }
-            & $cli auth status *> $null
-            if ($LASTEXITCODE -ne 0) {
-                $global:LASTEXITCODE = 0
-                Write-Host "   A browser window opens: sign in with your Claude account, then come back here."
-                & $cli auth login
-            }
-        }
+    if ($mode -in "chatgpt-account", "claude-account") {
+        Invoke-Step "Sign in" { & $Py -m jarvis.connections $mode }
     }
 
     $autostart = Ask "Start Jarvis automatically when you log in? (y/n)" "y"
@@ -163,4 +158,5 @@ if ($script:Failed.Count) {
     exit 1
 }
 Write-Host "All done! Double-click 'Jarvis' on your Desktop, then say 'Hey Jarvis' or type in the chat." -ForegroundColor Green
+Write-Host "To connect ChatGPT or Claude, or switch between them: the Connections panel in Jarvis's window."
 Write-Host "If Jarvis can't hear you: Windows Settings > Privacy & security > Microphone > allow desktop apps."

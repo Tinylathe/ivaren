@@ -21,8 +21,8 @@ def decide(tool, **args):
 
 # C1
 def test_legacy_unredacted_screenshot_tool_removed():
-    from jarvis.tools.system_tools import create_jarvis_server
-    _, names = create_jarvis_server(CFG)
+    from jarvis.tools.system_tools import create_jarvis_server, jarvis_tools
+    _, names = create_jarvis_server(jarvis_tools(CFG))
     assert "mcp__jarvis__screenshot" not in names
 
 

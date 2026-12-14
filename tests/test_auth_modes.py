@@ -33,7 +33,7 @@ def test_key_mode_login_check(monkeypatch):
 
 
 def test_unknown_mode_refused():
-    assert not auth.check_login("chatgpt-account").ok
+    assert not auth.check_login("something-else").ok
 
 
 def test_cli_falls_back_to_the_sdk_bundled_claude(monkeypatch):

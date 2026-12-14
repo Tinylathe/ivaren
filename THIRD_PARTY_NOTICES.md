@@ -12,12 +12,13 @@ repository (except the fonts); the installer downloads them from their official 
 | Piper voice `en_GB-alan-medium` | see its model card on Hugging Face (rhasspy/piper-voices) | downloaded at setup |
 | faster-whisper, Whisper models | MIT | |
 | claude-agent-sdk | MIT | it installs Anthropic's Claude Code CLI, which has its own terms (Anthropic Commercial/Consumer Terms) |
+| openai-codex-cli-bin (OpenAI's Codex CLI) | Apache-2.0 | used for the ChatGPT sign-in; the service has its own terms (OpenAI Terms of Use) |
 | pywebview, psutil, pyautogui | BSD | |
 | pystray | LGPL-3.0 | |
 | onnxruntime, sounddevice, pycaw | MIT | |
 | LanceDB | Apache-2.0 | |
 
-Optional services, each under its own terms: Anthropic (Claude), Groq (speech recognition, if you add a key),
+Optional services, each under its own terms: OpenAI (ChatGPT), Anthropic (Claude), Groq (speech recognition, if you add a key),
 Open-Meteo (weather and city lookup), Ollama models (nightly indexer, optional).
 
 "J.A.R.V.I.S." is a fictional character from Marvel. This is an unofficial fan-named hobby project with no

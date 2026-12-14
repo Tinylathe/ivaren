@@ -9,7 +9,8 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 STATIC = Path(__file__).parent / "static"
-ACTIONS = {"mute", "unmute", "interrupt", "palette", "show_dashboard", "hide_dashboard", "chat", "new_chat"}
+ACTIONS = {"mute", "unmute", "interrupt", "palette", "show_dashboard", "hide_dashboard", "chat", "new_chat",
+           "connect", "cancel_connect", "disconnect", "use_ai", "check_connections"}
 
 
 def create_app(provider, port: int) -> web.Application:

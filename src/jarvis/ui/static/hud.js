@@ -93,9 +93,51 @@ function gauge(el, label, w) {
   el.onmouseleave = tipHide;
 }
 
+/* ---------- connections ---------- */
+const CONN_TEXT = { checking: "Checking…", disconnected: "Not connected" };
+function renderConnections(c) {
+  if (!c) { $("connections").hidden = true; return; }
+  const used = c.items.find(i => i.id === c.in_use), before = S.inUse;
+  S.inUse = c.in_use;
+  if (before !== undefined && c.in_use && before !== c.in_use) {
+    $("chat-msgs").replaceChildren(); CHAT.bot = null;
+    chatAdd("bot", `${used.name} is connected. This is a new chat.`);
+  }
+  $("conn-tag").textContent = used ? "ONLINE" : c.items.some(i => i.status === "checking") ? "CHECKING" : "CHOOSE ONE";
+  $("conn-tag").className = "tag" + (used || $("conn-tag").textContent === "CHECKING" ? "" : " warn");
+  document.body.classList.toggle("no-ai", $("conn-tag").textContent === "CHOOSE ONE");
+  $("usage-title").textContent = used ? `${used.name} usage` : "Usage";
+  const focus = document.activeElement?.dataset?.conn;
+  $("conns").replaceChildren(...c.items.map(i => {
+    const li = document.createElement("li"), text = document.createElement("div"), name = document.createElement("b"), detail = document.createElement("span");
+    li.dataset.use = i.id === c.in_use;
+    name.textContent = i.name;
+    detail.textContent = i.detail || CONN_TEXT[i.status] || "";
+    if (i.detail && ["error", "missing", "disconnected"].includes(i.status)) detail.className = "problem";
+    text.append(name, detail); li.append(text);
+    const button = (label, action, main) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "icon-btn" + (main ? " main" : ""); b.textContent = label;
+      b.dataset.conn = action + i.id; b.setAttribute("aria-label", `${label.toLowerCase()}: ${i.name}`);
+      b.disabled = c.busy && action !== "cancel_connect";
+      b.onclick = () => act(action, i.id);
+      li.append(b);
+    };
+    if (i.status === "connecting") button("CANCEL", "cancel_connect");
+    else if (i.status === "connected") {
+      if (i.id === "chatgpt-account") button("SIGN OUT", "disconnect");
+      if (i.id !== c.in_use) button("USE", "use_ai", !used);
+    }
+    else if (i.status === "disconnected" && i.id !== "anthropic-key") button("CONNECT", "connect", !used);
+    else if (i.status !== "checking") button("CHECK AGAIN", "check_connections");
+    return li;
+  }));
+  if (focus) (document.querySelector(`[data-conn="${focus}"]`) || document.querySelector("#conns button"))?.focus();
+}
+
 function renderUsage(u) {
   u = u || {};
-  gauge($("g5"), "5-hour", u.five_hour); gauge($("g7"), "Weekly", u.seven_day);
+  gauge($("g5"), u.five_hour?.label || "5-hour", u.five_hour); gauge($("g7"), u.seven_day?.label || "Weekly", u.seven_day);
   const worst = Math.max(u.five_hour?.used_pct ?? 0, u.seven_day?.used_pct ?? 0);
   $("usage-tag").textContent = worst >= 95 ? "CRITICAL" : worst >= 80 ? "HIGH" : "OK";
   $("usage-tag").className = "tag" + (worst >= 95 ? " crit" : worst >= 80 ? " warn" : "");
@@ -171,7 +213,7 @@ function applySnapshot(s) {
   }
   const last = (s.recent || [])[0];
   $("core-model").textContent = last ? `${last.tier} · ${String(last.model || "").replace("claude-", "")}` : "—";
-  renderWeather(s.weather); renderVitals(s.vitals); renderUsage(s.usage); renderMix(s.tier_mix);
+  renderConnections(s.connections); renderWeather(s.weather); renderVitals(s.vitals); renderUsage(s.usage); renderMix(s.tier_mix);
   renderLatency(s.latency); renderMemory(s.memory, s.nightly);
   $("log").innerHTML = ""; (s.log || []).forEach(addLog);
 }
@@ -191,6 +233,8 @@ function connect() {
       case "transcript": if (e.text) chatMe(e.text, e.typed); addLog(e); break;
       case "reply_delta": chatDelta(e.text); break;
       case "reply_done": chatDone(e.text); addLog(e); break;
+      case "connections": renderConnections(e.connections); break;
+      case "usage": renderUsage(e.windows); break;
       case "vitals": renderVitals(e.vitals); break;
       case "weather": renderWeather(e.weather); break;
       case "request": case "memory": addLog({ ...e, text: e.kind === "request" ? `${e.tier} · ${e.model}` : `saved: ${e.title}` }); refresh(); break;

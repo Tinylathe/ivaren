@@ -1,6 +1,9 @@
 # Claude
 claude-agent-sdk==0.2.189
 
+# ChatGPT plans: OpenAI's own Codex program, pinned because Jarvis speaks its app-server protocol
+openai-codex-cli-bin==0.177.4
+
 # Voice
 openwakeword==0.6.0
 onnxruntime>=1.17
