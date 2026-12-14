@@ -64,10 +64,54 @@ async def test_stop_answers_an_open_question_with_no():
     a.recorder = forever
     async with running(a):
         await wait_until(lambda: a.state == "idle")
+        a._in_turn = True
         question = asyncio.create_task(a.confirm("Delete it?"))
         await wait_until(lambda: a.state == "listening")
         a.interrupt()
         assert await asyncio.wait_for(question, 2) is False
+
+
+async def test_a_yes_heard_just_before_stop_does_not_count_and_jarvis_is_idle_afterwards():
+    a, mic, bus, resp, ended = make([], [16000], [])
+    hearing, go_on, answers = asyncio.Event(), asyncio.Event(), []
+
+    async def slow_yes(audio):
+        hearing.set()
+        await go_on.wait()
+        return "yes"
+    a.transcriber.transcribe = slow_yes
+
+    async def asks(text, conv):
+        async def hook():  # the AI's safety hook runs in its own task
+            answers.append(await a.confirm("Delete it?"))
+        conv.hook = asyncio.create_task(hook())
+        await asyncio.shield(conv.hook)
+        yield "Done."
+    resp.respond = asks
+    async with running(a):
+        a.submit_text("delete it")
+        await asyncio.wait_for(hearing.wait(), 2)
+        a.interrupt()
+        await wait_until(lambda: a.state == "idle")
+        mic.push(3)  # the main loop is listening for the wake word again
+        await asyncio.sleep(0.05)
+        go_on.set()
+        await asyncio.sleep(0.05)
+        assert a.state == "idle" and not a._paused.is_set()
+        assert answers == [False]
+        assert await a.confirm("Delete another?") is False  # nothing is running that could ask
+
+
+async def test_a_question_is_spoken_after_an_earlier_stop():
+    import threading
+    from jarvis.audio.speaker import Speaker
+    s = Speaker.__new__(Speaker)
+    s._stop, s.playing, played = threading.Event(), False, []
+    s.synth = lambda text: text
+    s._play_blocking = lambda audio: played.append((audio, s._stop.is_set()))
+    s.stop()
+    await s.say_now("Delete it?")
+    assert played == [("Delete it?", False)]
 
 
 async def test_stop_while_idle_does_nothing():

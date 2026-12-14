@@ -59,8 +59,11 @@ Invoke-Step "Python 3.11" {
     $candidates = @("$env:LOCALAPPDATA\Programs\Python\Python311\python.exe", "$env:ProgramFiles\Python311\python.exe")
     $script:BasePy = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $script:BasePy -and (Get-Command py -ErrorAction SilentlyContinue)) {
-        $p = & py -3.11 -c "import sys; print(sys.executable)" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $p) { $script:BasePy = $p.Trim() }
+        $ErrorActionPreference = "Continue"   # without a 3.11, py writes an error, which must not stop the setup
+        $p = & py -3.11 -c "import sys; print(sys.executable if sys.maxsize > 2**32 else '')" 2>$null
+        # Not the Microsoft Store's Python: Windows hides what it writes under AppData, where Jarvis is installed.
+        if ($LASTEXITCODE -eq 0 -and $p -and "$p" -notlike "*\WindowsApps\*") { $script:BasePy = "$p".Trim() }
+        $ErrorActionPreference = "Stop"
         $global:LASTEXITCODE = 0
     }
     if (-not $script:BasePy) {
@@ -76,14 +79,7 @@ Invoke-Step "Python 3.11" {
 if (-not $BasePy) { Write-Host "Can't continue without Python." -ForegroundColor Red; exit 1 }
 
 Invoke-Step "Windows components" {
-    # Speech recognition needs Microsoft's C++ libraries, and the window needs Edge WebView2. Most PCs have both.
-    $dll = Get-Item "$env:SystemRoot\System32\msvcp140.dll" -ErrorAction SilentlyContinue
-    if (-not $dll -or [version]($dll.VersionInfo.FileVersion -replace '[^\d.].*') -lt [version]"14.40") {
-        Write-Host "   Downloading Microsoft's C++ libraries. Windows will ask for your permission: choose Yes."
-        $file = Get-SignedDownload "https://aka.ms/vs/17/release/vc_redist.x64.exe" "vc_redist.exe" "Microsoft Corporation"
-        Start-Process $file -ArgumentList "/install /quiet /norestart" -Verb RunAs -Wait
-        Remove-Item (Split-Path $file) -Recurse -Force -ErrorAction SilentlyContinue
-    }
+    # Jarvis's window needs Microsoft Edge WebView2. Most PCs have it.
     $webview = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
     if (-not (@("HKLM:\SOFTWARE\WOW6432Node\$webview", "HKLM:\SOFTWARE\$webview", "HKCU:\Software\$webview") | Where-Object { Test-Path $_ })) {
         Write-Host "   Downloading Microsoft Edge WebView2..."
@@ -94,7 +90,8 @@ Invoke-Step "Windows components" {
 }
 
 Invoke-Step "Jarvis's own Python environment (.venv)" {
-    if (-not (Test-Path ".venv\Scripts\python.exe")) { & $BasePy -m venv .venv }
+    # pip.exe comes last: without it, an earlier setup was interrupted here.
+    if (-not (Test-Path ".venv\Scripts\pip.exe")) { & $BasePy -m venv --clear .venv }
 }
 $Py = Join-Path $Root ".venv\Scripts\python.exe"
 
@@ -103,6 +100,24 @@ Invoke-Step "Python packages (a few minutes)" {
     & $Py -m pip install -r requirements.txt --quiet --disable-pip-version-check
     if ($LASTEXITCODE) { throw "a download failed. Check your internet connection and run setup again." }
     & $Py -m pip install -e . --quiet --disable-pip-version-check
+}
+
+Invoke-Step "Microsoft's C++ libraries" {
+    # Speech recognition needs them. Where Windows lacks them, Jarvis gets its own copy: no administrator needed.
+    $dll = Get-Item "$env:SystemRoot\System32\msvcp140.dll" -ErrorAction SilentlyContinue
+    if (-not $dll -or [version]($dll.VersionInfo.FileVersion -replace '[^\d.].*') -lt [version]"14.40") {
+        & $Py -m pip install "msvc-runtime==14.44.35112" --quiet --disable-pip-version-check
+        if ($LASTEXITCODE) { throw "a download failed. Check your internet connection and run setup again." }
+        $files = @(Get-Item ".venv\msvcp140*.dll", ".venv\concrt140.dll", ".venv\Scripts\*140*.dll")
+        foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f
+            if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+                $files | Remove-Item -Force
+                throw "$($f.Name) is not signed by Microsoft, so it was not used"
+            }
+        }
+        Write-Host "   Added Jarvis's own copy."
+    }
 }
 
 Invoke-Step "Voice models (wake word, speech recognition, voice)" {

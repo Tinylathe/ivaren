@@ -17,6 +17,7 @@ repository (except the fonts); the installer downloads them from their official 
 | pystray | LGPL-3.0 | |
 | onnxruntime, sounddevice, pycaw | MIT | |
 | LanceDB | Apache-2.0 | |
+| Microsoft Visual C++ runtime (`msvc-runtime`) | Microsoft's Visual Studio redistribution terms | installed from PyPI, only where Windows lacks it |
 
 Optional services, each under its own terms: OpenAI (ChatGPT), Anthropic (Claude), Groq (speech recognition, if you add a key),
 Open-Meteo (weather and city lookup), Ollama models (nightly indexer, optional).

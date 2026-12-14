@@ -80,6 +80,7 @@ class Assistant:
         self._chat: Conversation | None = None
         self._chat_at = 0.0
         self._in_turn = self._switch_after_turn = False
+        self._turn_no = 0  # changes when a turn ends, so a late answer can't count for the next one
         self._stop = asyncio.Event()  # the Stop button
         self.on_stop: Callable[[], None] | None = None  # lets a running screen action stop too
 
@@ -183,15 +184,22 @@ class Assistant:
 
     async def confirm(self, question: str) -> bool:
         """Ask a yes/no question out loud (after current speech) and listen. Silence/unclear = False."""
+        if not self._in_turn:
+            return False  # the reply that asks was stopped meanwhile
+        turn = self._turn_no
+
+        def stopped() -> bool:
+            return self._stop.is_set() or self._turn_no != turn
         self._paused.set()
         previous = self.state
         try:
             if hasattr(self.speaker, "drain"):
                 await self.speaker.drain()
             self.bus.publish("confirm", question=question)
-            await self.speaker.say_now(question)
+            if not stopped():
+                await self.speaker.say_now(question)
             audio = None
-            if not self._stop.is_set():  # Stop means no
+            if not stopped():  # Stop means no
                 self.chime("wake")
                 self._discard_backlog()  # never let Jarvis's own voice answer the question
                 self._set_state(State.LISTENING)
@@ -201,14 +209,15 @@ class Assistant:
                 heard = await self.transcriber.transcribe(audio)
                 self.bus.publish("transcript", text=heard)
                 answer = None if self._is_echo(heard, question) else parse_yes_no(heard)
-            ok = answer is True and not self._stop.is_set()
+            ok = answer is True and not stopped()
             self.bus.publish("confirm", question=question, answer=ok)
             return ok
         finally:
-            self._paused.clear()
-            self.wake.reset()
-            if previous:
-                self._set_state(previous)
+            if self._turn_no == turn:
+                self._paused.clear()
+                self.wake.reset()
+                if previous:
+                    self._set_state(previous)
 
     # -- internals ------------------------------------------------------
     def _set_state(self, state: State) -> None:
@@ -228,7 +237,7 @@ class Assistant:
         stop = asyncio.create_task(self._stop.wait())
         try:
             await asyncio.wait({record, stop}, return_when=asyncio.FIRST_COMPLETED)
-            return None if self._stop.is_set() else await record
+            return None if stop.done() else await record
         finally:
             for t in (record, stop):
                 t.cancel()
@@ -244,6 +253,8 @@ class Assistant:
         if preroll:
             audio = np.concatenate([*preroll, audio])
         text = (await self.transcriber.transcribe(audio)).strip()
+        if self._stop.is_set():
+            return None
         log.info("heard: %r", text)  # kept locally so recognition can be tuned from real examples
         self.bus.publish("transcript", text=text)
         has_prefix, rest = strip_wake_prefix(text)
@@ -378,6 +389,8 @@ class Assistant:
             return await self._run_turn(conv, text, voice)
         finally:
             self._in_turn = False
+            self._turn_no += 1
+            self._paused.clear()  # a question that was still open is over too
             if self._switch_after_turn:
                 self.switch_chat()
 

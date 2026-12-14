@@ -170,6 +170,7 @@ async def test_confirm_drains_asks_and_listens(texts, recordings, expected):
     sp = DrainSpeaker()
     a, mic, bus, resp, ended = make([], recordings, texts, speaker=sp)
     a._q = mic.subscribe()
+    a._in_turn = True
     assert await a.confirm("Shall I delete a.txt?") is expected
     assert sp.log[:2] == ["drain", "say:Shall I delete a.txt?"]
     assert a.recorder.timeouts == [CFG.confirm_timeout_seconds]

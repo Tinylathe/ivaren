@@ -27,7 +27,7 @@ irm https://raw.githubusercontent.com/yss-amr1/jarvis/main/install.ps1 | iex
 ```
 
 Both ways install Jarvis for you only, in `%LOCALAPPDATA%\Programs\Jarvis`, without administrator rights. They add what
-is missing: Python 3.11, the voice models and, on some PCs, Microsoft's C++ libraries (Windows then asks for permission).
+is missing: Python 3.11, the voice models and, on some PCs, Microsoft's WebView2 and C++ libraries.
 
 **To update**, do the same again: your settings, sign-in and memory stay.
 **To uninstall**, use Windows Settings > Apps > Jarvis. After a terminal install, run

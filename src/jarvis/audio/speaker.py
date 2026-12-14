@@ -104,6 +104,7 @@ class Speaker:
     async def say_now(self, text: str) -> None:
         """Speak one line immediately (used for confirmations while a reply is in progress)."""
         loop = asyncio.get_running_loop()
+        self._stop.clear()  # an earlier stop must not silence this question
         audio = await loop.run_in_executor(None, self.synth, text)
         self.playing = True
         try:
