@@ -169,7 +169,7 @@ class DesktopApp:
         url = f"http://127.0.0.1:{self.cfg.ui.port}"
         self.dash = webview.create_window("Jarvis", url, width=1440, height=900, min_size=(1000, 640),
                                           hidden=not self.show_on_start, maximized=self.show_on_start,
-                                          background_color="#050B10")
+                                          background_color="#201B2C")
         self.dash.events.closing += self._on_dash_closing
         if self.cfg.ui.pill:
             try:
@@ -179,12 +179,12 @@ class DesktopApp:
                 x = y = None
             self.pill = webview.create_window("Jarvis pill", f"{url}/pill", width=PILL_W, height=PILL_H, x=x, y=y,
                                               frameless=True, on_top=True, easy_drag=True, resizable=False,
-                                              focus=False, background_color="#050B10")
+                                              focus=False, background_color="#281F35")
             self.pill.events.closing += lambda: self._quitting
         if self.cfg.hud.fullscreen_on_wake or self.cfg.hud.strip_while_working:
             self.hud = webview.create_window("J.A.R.V.I.S.", f"{url}/arc", width=STRIP_W, height=STRIP_H,
                                              frameless=True, on_top=True, focus=False, hidden=True, resizable=False,
-                                             background_color="#02070C", js_api=_HudApi(self))
+                                             background_color="#281F35", js_api=_HudApi(self))
             self.hud.events.closing += lambda: self._quitting
         self.tray = Tray(on_show=self.show_dashboard, on_toggle_mute=self.toggle_mute, on_quit=self.quit,
                          is_muted=lambda: bool(self.assistant and self.assistant.muted))

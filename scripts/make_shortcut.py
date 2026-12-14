@@ -11,19 +11,25 @@ ICON = ROOT / "assets" / "jarvis.ico"
 
 
 def draw_icon(size: int = 256) -> Image.Image:
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    # Draw large so the three overlapping loops survive downsampling to 16 px.
+    img = Image.new("RGBA", (512, 512))
     d = ImageDraw.Draw(img)
-    c, s = size / 2, size / 256
-    d.ellipse([4 * s, 4 * s, size - 4 * s, size - 4 * s], fill=(5, 11, 16, 255), outline=(14, 116, 144, 255),
-              width=int(6 * s))
-    for r, w, col in ((96, 14, (34, 211, 238, 200)), (66, 6, (34, 211, 238, 255))):
-        for k in range(12):  # dashed ring
-            a0 = k * 30 + 4
-            d.arc([c - r * s, c - r * s, c + r * s, c + r * s], a0, a0 + 20, fill=col, width=int(w * s))
-    d.ellipse([c - 34 * s, c - 34 * s, c + 34 * s, c + 34 * s], fill=(34, 211, 238, 90), outline=(186, 230, 253, 255),
-              width=int(4 * s))
-    d.ellipse([c - 14 * s, c - 14 * s, c + 14 * s, c + 14 * s], fill=(224, 250, 255, 255))
-    return img
+    d.ellipse((0, 0, 511, 511), fill="#201b2c")
+    mask = Image.new("L", img.size)
+    ring = Image.new("L", img.size)
+    ImageDraw.Draw(ring).ellipse((96, 40, 416, 472), outline=255, width=38)
+    for angle in (0, 60, 120):
+        mask.paste(255, mask=ring.rotate(angle, resample=Image.Resampling.BICUBIC))
+    silk = Image.new("RGBA", img.size)
+    brush = ImageDraw.Draw(silk)
+    for y in range(512):
+        t = y / 511
+        color = (round(255 - 78 * t**2), round(187 - 43 * t), round(120 + 135 * t))
+        brush.line((0, y, 511, y), fill=color)
+    img.paste(silk, mask=mask)
+    for x, height in ((192, 38), (256, 82), (320, 48)):
+        d.rounded_rectangle((x - 16, 256 - height, x + 16, 256 + height), 16, fill="#fff8f2")
+    return img.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def main() -> None:

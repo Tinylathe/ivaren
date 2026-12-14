@@ -1,298 +1,335 @@
 "use strict";
-const $ = id => document.getElementById(id);
-const TIERS = ["simple", "default", "hard", "heavy", "max"];
-const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
-const S = { snap: null, cpu: [], latency: [], mix: {}, offsetMin: 0, reply: "" };
 
-/* ---------- helpers ---------- */
-const fmtBytes = b => b == null ? "—" : b > 1e12 ? (b / 1e12).toFixed(2) + " TB" : b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : (b / 1e6).toFixed(0) + " MB";
-const fmtRate = b => b > 1e6 ? (b / 1e6).toFixed(1) + " MB/s" : (b / 1e3).toFixed(0) + " KB/s";
-const now = () => new Date(Date.now() + S.offsetMin * 60000);
-const hhmm = d => d.toISOString().slice(11, 16);  // d is already shifted to local: read it as UTC
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const tip = $("tip");
-function tipShow(ev, html) { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (ev.clientY + 14) + "px"; }
-function tipHide() { tip.style.display = "none"; }
-function cells(el, pct) {
-  const n = 30, on = Math.round((pct / 100) * n), cls = pct >= 95 ? "crit" : pct >= 80 ? "warn" : "on";
-  el.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < on ? cls : ""}"></i>`).join("");
+const input = $("chat-input"),
+  panel = $("panel"),
+  thread = $("thread");
+const stopButton = document.querySelector(".stop");
+const controls = document.querySelector(".controls");
+const icon = (id) => $(id).content.cloneNode(true);
+function node(tag, text = "", cls = "") {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = text;
+  return el;
+}
+function say(id, text) {
+  if ($(id).textContent !== text) $(id).textContent = text;
 }
 
-/* ---------- clock & greeting ---------- */
-function tick() {
-  const d = now();
-  $("clock").textContent = d.toISOString().slice(11, 19);
-  $("date").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).toUpperCase();
-  const h = d.getUTCHours();
-  $("greet").innerHTML = `${h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, <em>sir.</em>`;
-}
-setInterval(tick, 1000);
-
-/* ---------- sparkline with crosshair tooltip ---------- */
-function spark(container, values, { max = null, label = v => v, h = 48 } = {}) {
-  const svg = container.querySelector("svg");
-  const vb = (svg.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number), W = 300, H = vb[3] || h;
-  if (!values.length) { svg.innerHTML = ""; return; }
-  const ys = values.map(p => p.v), top = max ?? (Math.max(...ys) * 1.15 || 1);
-  const x = i => values.length === 1 ? W / 2 : (i / (values.length - 1)) * W;
-  const y = v => H - 3 - (v / top) * (H - 6);
-  const d = values.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
-  svg.innerHTML = `<path d="${d} L${W},${H} L0,${H} Z" fill="var(--accent-glow)" stroke="none"/>
-    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-    <line id="xh" y1="0" y2="${H}" stroke="var(--muted)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
-  svg.onmousemove = ev => {
-    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(values.length - 1, Math.round(((ev.clientX - r.left) / r.width) * (values.length - 1))));
-    const xh = svg.querySelector("#xh"); xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
-    tipShow(ev, label(values[i]));
-  };
-  svg.onmouseleave = () => { tipHide(); const xh = svg.querySelector("#xh"); if (xh) xh.setAttribute("visibility", "hidden"); };
-}
-
-/* ---------- panels ---------- */
-function renderWeather(w) {
-  if (!w) { $("wx-tag").textContent = "OFFLINE"; return; }
-  $("wx-temp").innerHTML = `${Math.round(w.temp_c)}<sup>°C</sup>`;
-  $("wx-label").textContent = (w.label || "").toUpperCase();
-  $("wx-cond").textContent = w.condition;
-  $("wx-tag").textContent = (w.condition || "").toUpperCase();
-  $("wx-wind").textContent = `${Math.round(w.wind_kmh)} km/h`;
-  $("wx-hum").textContent = `${w.humidity}%`;
-  $("wx-upd").textContent = hhmm(new Date(w.updated_at * 1000 + S.offsetMin * 60000));
-  $("wx-hours").innerHTML = (w.hourly || []).filter((_, i) => i % 2 === 0).slice(0, 6)
-    .map(p => `<div><span>${esc(p.hour)}</span>${Math.round(p.temp)}°</div>`).join("");
-}
-
-function renderVitals(v) {
-  if (!v) return;
-  S.cpu.push({ v: v.cpu, t: now() }); if (S.cpu.length > 90) S.cpu.shift();
-  $("cpu-val").textContent = `${Math.round(v.cpu)}%`;
-  spark($("cpu-spark"), S.cpu, { max: 100, label: p => `CPU ${Math.round(p.v)}% · ${p.t.toTimeString().slice(0, 8)}` });
-  const ram = 100 * v.ram_used / v.ram_total, disk = 100 * v.disk_used / v.disk_total;
-  $("ram-val").textContent = `${fmtBytes(v.ram_used)} / ${fmtBytes(v.ram_total)}`; cells($("ram-bar"), ram);
-  $("disk-val").textContent = `${Math.round(disk)}% · ${fmtBytes(v.disk_total - v.disk_used)} free`; cells($("disk-bar"), disk);
-  $("net-val").textContent = `↑ ${fmtRate(v.net_up_bps)}  ↓ ${fmtRate(v.net_down_bps)}`;
-  $("bat-tag").textContent = v.battery == null ? "AC" : `${Math.round(v.battery)}% ${v.plugged ? "AC" : "BATTERY"}`;
-  $("bat-tag").className = "tag" + (v.battery != null && !v.plugged && v.battery < 20 ? " crit" : "");
-  $("procs").innerHTML = (v.top || []).map(p => `<tr><td>${esc(p.name)}</td><td>${p.cpu}%</td><td>${p.mem_mb} MB</td></tr>`).join("");
-}
-
-function gauge(el, label, w) {
-  if (!w) { el.innerHTML = `<svg viewBox="0 0 120 70"><path d="M10,64 A50,50 0 0 1 110,64" fill="none" stroke="var(--line-2)" stroke-width="8" stroke-linecap="round"/></svg><div class="cap">${label}</div><div class="sub">no data yet</div>`; return; }
-  const pct = Math.max(0, Math.min(100, w.used_pct)), a = Math.PI * (1 - pct / 100);
-  const ex = 60 + 50 * Math.cos(a), ey = 64 - 50 * Math.sin(a);
-  const color = pct >= 95 ? "var(--crit)" : pct >= 80 ? "var(--warn)" : "var(--accent)";
-  const status = pct >= 95 ? "CRITICAL" : pct >= 80 ? "HIGH" : "OK";
-  const left = w.resets_at ? Math.max(0, w.resets_at * 1000 - Date.now()) : null;
-  const leftTxt = left == null ? "—" : left > 864e5 ? `${Math.floor(left / 864e5)}d ${Math.floor(left % 864e5 / 36e5)}h` : `${Math.floor(left / 36e5)}h ${Math.floor(left % 36e5 / 6e4)}m`;
-  el.innerHTML = `<svg viewBox="0 0 120 74" role="img" aria-label="${label} ${Math.round(pct)} percent used">
-      <path d="M10,64 A50,50 0 0 1 110,64" fill="none" stroke="var(--line-2)" stroke-width="8" stroke-linecap="round"/>
-      ${pct > 0 ? `<path d="M10,64 A50,50 0 0 1 ${ex.toFixed(1)},${ey.toFixed(1)}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/>` : ""}
-      <text x="60" y="58" text-anchor="middle" fill="var(--text)" font-family="var(--mono)" font-size="18">${Math.round(pct)}%</text></svg>
-    <div class="cap">${label} · ${status}</div><div class="sub">resets in ${leftTxt}</div>`;
-  el.onmousemove = ev => tipShow(ev, `${label}: ${pct.toFixed(1)}% used<br>resets ${w.resets_at ? hhmm(new Date(w.resets_at * 1000 + S.offsetMin * 60000)) : "?"} (${esc(w.source)})`);
-  el.onmouseleave = tipHide;
-}
-
-/* ---------- connections ---------- */
-const CONN_TEXT = { checking: "Checking…", disconnected: "Not connected" };
-function renderConnections(c) {
-  if (!c) { $("connections").hidden = true; return; }
-  const used = c.items.find(i => i.id === c.in_use);
-  S.inUse = used?.name;
-  $("conn-tag").textContent = used ? "ONLINE" : c.items.some(i => i.status === "checking") ? "CHECKING" : "CHOOSE ONE";
-  $("conn-tag").className = "tag" + (used || $("conn-tag").textContent === "CHECKING" ? "" : " warn");
-  document.body.classList.toggle("no-ai", $("conn-tag").textContent === "CHOOSE ONE");
-  $("usage-title").textContent = used ? `${used.name} usage` : "Usage";
-  const focus = document.activeElement?.dataset?.conn;
-  $("conns").replaceChildren(...c.items.map(i => {
-    const li = document.createElement("li"), text = document.createElement("div"), name = document.createElement("b"), detail = document.createElement("span");
-    li.dataset.use = i.id === c.in_use;
-    name.textContent = i.name;
-    detail.textContent = i.detail || CONN_TEXT[i.status] || "";
-    if (i.detail && ["error", "missing", "disconnected"].includes(i.status)) detail.className = "problem";
-    text.append(name, detail); li.append(text);
-    const button = (label, action, main) => {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "icon-btn" + (main ? " main" : ""); b.textContent = label;
-      b.dataset.conn = action + i.id; b.setAttribute("aria-label", `${label.toLowerCase()}: ${i.name}`);
-      b.disabled = c.busy && action !== "cancel_connect";
-      b.onclick = () => act(action, i.id);
-      li.append(b);
-    };
-    if (i.status === "connecting") button("CANCEL", "cancel_connect");
-    else if (i.status === "connected") {
-      if (i.id === "chatgpt-account") button("SIGN OUT", "disconnect");
-      if (i.id !== c.in_use) button("USE", "use_ai", !used);
-    }
-    else if (i.status === "disconnected" && i.id !== "anthropic-key") button("CONNECT", "connect", !used);
-    else if (i.status !== "checking") button("CHECK AGAIN", "check_connections");
-    return li;
-  }));
-  if (focus) (document.querySelector(`[data-conn="${focus}"]`) || document.querySelector("#conns button"))?.focus();
-}
-
-function renderUsage(u) {
-  u = u || {};
-  gauge($("g5"), u.five_hour?.label || "5-hour", u.five_hour); gauge($("g7"), u.seven_day?.label || "Weekly", u.seven_day);
-  const worst = Math.max(u.five_hour?.used_pct ?? 0, u.seven_day?.used_pct ?? 0);
-  $("usage-tag").textContent = worst >= 95 ? "CRITICAL" : worst >= 80 ? "HIGH" : "OK";
-  $("usage-tag").className = "tag" + (worst >= 95 ? " crit" : worst >= 80 ? " warn" : "");
-}
-
-function renderMix(mix) {
-  S.mix = mix || {};
-  const total = TIERS.reduce((s, t) => s + (S.mix[t] || 0), 0);
-  const svg = $("donut"), r = 38, C = 2 * Math.PI * r;
-  let off = 0, parts = "";
-  for (const t of TIERS) {
-    const n = S.mix[t] || 0; if (!n) continue;
-    const len = (n / total) * C;
-    parts += `<circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--t-${t})" stroke-width="14" data-t="${t}"
-      stroke-dasharray="${Math.max(0, len - 2)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 50 50)"/>`;
-    off += len;
-  }
-  svg.innerHTML = `<circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line-2)" stroke-width="14"/>${parts}
-    <text x="50" y="54" text-anchor="middle" fill="var(--text)" font-family="var(--mono)" font-size="14">${total}</text>`;
-  svg.querySelectorAll("[data-t]").forEach(c => {
-    c.onmousemove = ev => { const t = c.dataset.t; tipShow(ev, `${t}: ${S.mix[t]} request${S.mix[t] > 1 ? "s" : ""} (${Math.round(100 * S.mix[t] / total)}%)`); };
-    c.onmouseleave = tipHide;
-  });
-  $("legend").innerHTML = TIERS.map(t => `<li><i style="background:var(--t-${t})"></i>${t}<b>${S.mix[t] || 0}</b></li>`).join("");
-}
-
-function renderLatency(points) {
-  S.latency = (points || []).map(p => ({ v: p.ms, tier: p.tier, ts: p.ts }));
-  const vals = S.latency.map(p => p.v);
-  $("lat-last").textContent = vals.length ? `${(vals.at(-1) / 1000).toFixed(1)} s` : "—";
-  $("lat-min").textContent = vals.length ? `min ${(Math.min(...vals) / 1000).toFixed(1)} s` : "";
-  $("lat-max").textContent = vals.length ? `max ${(Math.max(...vals) / 1000).toFixed(1)} s` : "";
-  spark($("lat-spark"), S.latency, { h: 64, label: p => `${(p.v / 1000).toFixed(2)} s · ${esc(p.tier)} · ${esc(String(p.ts).slice(11, 16))}` });
-}
-
-function renderMemory(m, nightly) {
-  const rag = m?.rag || {}, byKind = rag.by_kind || {};
-  $("mem-tag").textContent = `${rag.items || 0} ITEMS`;
-  $("rag-chips").innerHTML = ["image", "document", "transcript", "audio"].map(k => `<span>${k} ${byKind[k] || 0}</span>`).join("");
-  const n = nightly || {};
-  const pct = n.total ? Math.round(100 * (n.done + (n.skipped || 0)) / n.total) : 0;
-  $("night-val").textContent = n.total ? `${esc(n.state)} · ${n.done}/${n.total}` : esc(n.state || "—");
-  $("night-bar").style.width = pct + "%";
-  $("convs").innerHTML = (m?.conversations || []).map(c =>
-    `<li title="${esc(c.summary)}">${esc(c.title)}<span>${new Date(c.started_at * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span></li>`).join("")
-    || `<li class="muted">No conversations yet.</li>`;
-}
-
-function addLog(e) {
-  const li = document.createElement("li");
-  li.innerHTML = `<time>${hhmm(new Date(e.ts * 1000 + S.offsetMin * 60000))}</time><span class="k">${esc(e.kind.replace("_done", ""))}</span><span>${esc(e.text)}</span>`;
-  const log = $("log"); log.prepend(li);
-  while (log.children.length > 60) log.lastChild.remove();
-}
-
-function setState(state, muted) {
-  const st = muted ? "muted" : state;
-  document.body.dataset.state = st;
-  $("state-chip").textContent = st; $("core-state").textContent = st;
-  $("mute-btn").textContent = muted ? "UNMUTE" : "MUTE";
-  $("sub").textContent = { idle: "Listening for “hey Jarvis”.", listening: "Listening.", thinking: "Thinking…", speaking: "Speaking.", followup: "Go ahead — no wake word needed.", muted: "Muted. Wake word is off." }[st] || "";
-}
-
-function applySnapshot(s) {
-  S.snap = s; S.offsetMin = s.clock_offset_minutes ?? 0;
-  document.body.dataset.palette = s.palette;
-  document.querySelectorAll(".palette button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === s.palette));
-  setState(s.state, s.muted);
-  if (!S.chatSeeded && $("chat-msgs")) {  // first load: show the last exchange
-    S.chatSeeded = true;
-    if (s.transcript) chatMe(s.transcript, false);
-    if (s.reply) chatDone(s.reply);
-  }
-  const last = (s.recent || [])[0];
-  $("core-model").textContent = last ? `${last.tier} · ${String(last.model || "").replace("claude-", "")}` : "—";
-  renderConnections(s.connections); renderWeather(s.weather); renderVitals(s.vitals); renderUsage(s.usage); renderMix(s.tier_mix);
-  renderLatency(s.latency); renderMemory(s.memory, s.nightly);
-  $("log").innerHTML = ""; (s.log || []).forEach(addLog);
-}
-
-async function refresh() {
-  try { applySnapshot(await (await fetch("/api/snapshot")).json()); } catch (e) { $("state-chip").textContent = "offline"; }
-}
-
-/* ---------- live events ---------- */
-function connect() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onmessage = m => {
-    const e = JSON.parse(m.data);
-    switch (e.kind) {
-      case "state": setState(e.state, S.snap?.muted && e.state === "muted"); if (e.state === "thinking") chatBot(); break;
-      case "mic_level": $("pulse").setAttribute("r", 96 + Math.min(1, e.level) * 30); break;
-      case "transcript": if (e.text) chatMe(e.text, e.typed); addLog(e); break;
-      case "reply_delta": chatDelta(e.text); break;
-      case "reply_done": chatDone(e.text); addLog(e); break;
-      case "connections": renderConnections(e.connections); break;
-      case "chat_switched": if (S.inUse) {  // sent once a running reply is complete
-        $("chat-msgs").replaceChildren(); CHAT.bot = null;
-        chatAdd("bot", `${S.inUse} is connected. This is a new chat.`);
-      } break;
-      case "usage": renderUsage(e.windows); break;
-      case "vitals": renderVitals(e.vitals); break;
-      case "weather": renderWeather(e.weather); break;
-      case "request": case "memory": addLog({ ...e, text: e.kind === "request" ? `${e.tier} · ${e.model}` : `saved: ${e.title}` }); refresh(); break;
-      case "tool": addLog({ ...e, text: `${e.tool} → ${e.action}` }); break;
-      case "confirm": if (e.question) addLog({ ...e, text: e.question + ("answer" in e ? (e.answer ? " → yes" : " → no") : "") }); break;
-      case "ui": if (e.action === "palette") document.body.dataset.palette = e.value; else refresh(); break;
-    }
-  };
-  ws.onclose = () => setTimeout(connect, 2000);
-}
-
-/* ---------- chat ---------- */
-const CHAT = { bot: null, raw: "" };
-const codeless = s => s.replace(/```[\s\S]*?(```|$)/g, "[code saved to file]");
-function chatAdd(cls, text, via) {
-  const box = $("chat-msgs"), el = document.createElement("div");
-  el.className = "msg " + cls;
-  if (via) { const v = document.createElement("span"); v.className = "via"; v.textContent = via; el.append(v); }
-  const body = document.createElement("span"); body.textContent = text; el.append(body);
-  box.append(el); box.scrollTop = box.scrollHeight;
-  while (box.children.length > 200) box.firstChild.remove();
-  return body;
-}
-function chatMe(text, typed) { chatAdd("me", text, typed ? "" : "🎙 voice"); }
-function chatBot() { CHAT.raw = ""; CHAT.bot = chatAdd("bot pending", ""); }
-function chatDelta(d) {
-  if (!CHAT.bot) chatBot();
-  CHAT.raw += d; CHAT.bot.textContent = codeless(CHAT.raw);
-  const box = $("chat-msgs"); box.scrollTop = box.scrollHeight;
-}
-function chatDone(text) {
-  if (!CHAT.bot) chatBot();
-  CHAT.bot.textContent = codeless(text || CHAT.raw) || "(no answer)";
-  CHAT.bot.parentElement.classList.remove("pending");
-  CHAT.bot = null;
-}
-const input = $("chat-input");
-input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
-input.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("chat-form").requestSubmit(); } });
-$("chat-form").onsubmit = async ev => {
-  ev.preventDefault();
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = ""; input.style.height = "auto";
+async function act(action, value) {
+  const error = panel.open ? "notes-error" : "error";
+  say(error, "");
   try {
-    const r = await (await act("chat", text)).json();
-    if (!r.ok) chatAdd("bot", "Couldn't send that (too long or empty).");
-  } catch (e) { chatAdd("bot", "Jarvis isn't reachable right now."); }
+    const r = await fetch("/api/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, value }),
+    });
+    if (r.ok && (await r.json()).ok) return true;
+    say(error, action === "open_notes" ? "Couldn’t open your notes." : "That didn’t work. Please try again.");
+  } catch {
+    say(error, "Jarvis isn’t reachable right now.");
+  }
+  return false;
+}
+
+// Connections use the full page. Show setup only once we know there is no AI.
+let managing = false,
+  inUse,
+  focusAccount;
+function accounts() {
+  const c = session.connections;
+  const used = c?.items.find((i) => i.id === c.in_use);
+  if (used && used.id !== inUse?.id) managing = false;
+  inUse = used;
+  $("provider").hidden = !c;
+  $("provider").firstElementChild.textContent = used?.name || "Connections";
+  $("provider").setAttribute(
+    "aria-label",
+    used ? used.name + " in use. Manage connections" : "Manage connections",
+  );
+  const busy = ["thinking", "listening", "speaking", "followup", "working", "confirm"].includes(session.display);
+  const show = session.online && c && (managing || !used) && !busy;
+  const changed = $("app").hidden !== !!show;
+  $("account").hidden = !show;
+  $("app").hidden = !!show;
+  if (!show) {
+    if (changed) {
+      (used ? input : $("provider")).focus();
+      thread.scrollTop = thread.scrollHeight;
+    }
+    return;
+  }
+
+  if (panel.open) panel.close();
+  say("account-title", used ? "Connections" : "Connect an AI to Jarvis");
+  say(
+    "explain",
+    used
+      ? "Switching AI starts a new chat. Both accounts can stay connected."
+      : "Choose a plan you already use. You can connect both and switch later.",
+  );
+  document.querySelector(".privacy").hidden = !!used;
+  $("back").hidden = !used;
+  $("check").disabled = c.busy;
+  const focused = document.activeElement.dataset.account || focusAccount;
+  $("choices").replaceChildren(
+    ...c.items.map((i) => {
+      const row = node("section"),
+        copy = node("div"),
+        title = node("h2", i.name);
+      const key = i.id === "anthropic-key",
+        chatgpt = i.id === "chatgpt-account";
+      const active = used?.id === i.id;
+      const status = i.status;
+      if (active || status === "connected") title.append(node("small", active ? "✓ In use" : "Connected"));
+      const waiting = chatgpt ? "Finish signing in through your browser." : "Continue in the Claude Code window.";
+      const plan = key ? "Pay per use" : chatgpt ? "Free, Go, Plus or Pro" : "Pro or Max";
+      const detail = status === "checking" ? "Checking…" : status === "connecting" ? waiting : i.detail || plan;
+      const failed = i.detail && !["checking", "connecting", "connected"].includes(status);
+      copy.append(title, node("p", detail, failed ? "failure" : ""));
+      row.append(copy);
+      function button(label, action, primary = false) {
+        const b = node("button", label, primary ? "primary" : "");
+        b.disabled = c.busy && action !== "cancel_connect";
+        b.dataset.account = i.id;
+        b.onclick = () => {
+          focusAccount = i.id;
+          act(action, i.id);
+        };
+        row.append(b);
+      }
+      if (status === "connecting") button("Cancel", "cancel_connect");
+      else if (status === "connected") {
+        if (chatgpt) button("Sign out", "disconnect");
+        if (!active) button("Use " + i.name, "use_ai", true);
+      } else if (status === "disconnected" && !key) button("Connect " + i.name, "connect", true);
+      return row;
+    }),
+  );
+  if (changed) $("account-title").focus();
+  else if (focused) {
+    const enabled = [...$("choices").querySelectorAll("button:enabled")];
+    const next = enabled.find((b) => b.dataset.account === focused) || enabled[0];
+    if (next) {
+      next.focus();
+      focusAccount = null;
+    }
+  }
+}
+
+$("check").onclick = () => act("check_connections");
+$("provider").onclick = () => {
+  managing = true;
+  accounts();
 };
-$("new-chat").onclick = () => { act("new_chat"); $("chat-msgs").replaceChildren(); CHAT.bot = null; input.focus(); };
-
-/* ---------- controls ---------- */
-const act = (action, value) => fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, value }) });
-document.querySelectorAll(".palette button").forEach(b => b.onclick = () => {
-  document.body.dataset.palette = b.dataset.p;
-  document.querySelectorAll(".palette button").forEach(x => x.setAttribute("aria-pressed", x === b));
-  act("palette", b.dataset.p);
+$("back").onclick = () => {
+  managing = false;
+  accounts();
+  $("provider").focus();
+};
+document.addEventListener("keydown", (e) => {
+  document.body.classList.add("keys");
+  if (e.key === "Escape" && !$("account").hidden) {
+    const pending = session.connections.items.find((i) => i.status === "connecting");
+    if (pending) act("cancel_connect", pending.id);
+    else if (inUse) $("back").click();
+  }
 });
-$("mute-btn").onclick = () => act(S.snap?.muted ? "unmute" : "mute").then(refresh);
+document.addEventListener("pointerdown", () => document.body.classList.remove("keys"));
 
-tick(); refresh(); connect(); setInterval(refresh, 15000);
+// Keep earlier turns folded and leave a reader's scroll position alone during a stream.
+let pastCount = 0,
+  expanded = false,
+  note = "",
+  draftReply;
+function message(m) {
+  const bot = m.who === "jarvis";
+  const row = node("article", "", bot ? "msg bot" : "msg");
+  const meta = node("div", bot ? "Jarvis" : "You", "meta");
+  if (!bot) meta.append(icon(m.who === "voice" ? "voice" : "typed"), m.who === "voice" ? "Voice" : "Typed");
+  if (m.ts) meta.append(node("time", localTime(m.ts)));
+  if (m.stopped) meta.append(node("small", "Stopped"));
+  row.append(meta);
+  // Preserve fenced code exactly, including markup, as selectable plain text.
+  m.text.split("```").forEach((part, i) => {
+    if (part) row.append(node(i % 2 ? "pre" : "p", part));
+  });
+  return row;
+}
+function toggleEarlier() {
+  $("earlier").hidden = !pastCount;
+  $("earlier").setAttribute("aria-expanded", expanded);
+  $("earlier").lastElementChild.textContent = expanded
+    ? "Hide earlier messages"
+    : "Earlier messages (" + pastCount + ")";
+  $("past").hidden = !expanded;
+  $("past").replaceChildren(...(expanded ? session.messages.slice(0, pastCount).map(message) : []));
+}
+$("earlier").onclick = () => {
+  expanded = !expanded;
+  toggleEarlier();
+  thread.scrollTop = 0;
+};
+function chat(bottom = true) {
+  const rows = session.messages;
+  pastCount = Math.max(
+    0,
+    rows.findLastIndex((m) => m.who !== "jarvis"),
+  );
+  if (!pastCount) expanded = false;
+  toggleEarlier();
+  $("empty").hidden = !!(rows.length || session.pending);
+  $("empty").firstElementChild.textContent = note || "New chat";
+  $("latest").replaceChildren(...rows.slice(pastCount).map(message));
+  draftReply = null;
+  if (session.pending) stream();
+  if (bottom) thread.scrollTop = thread.scrollHeight;
+}
+const atEnd = () => thread.scrollHeight - thread.clientHeight - thread.scrollTop < 40;
+function stream() {
+  const follow = atEnd();
+  if (!draftReply) {
+    $("empty").hidden = true;
+    const row = message({ who: "jarvis", text: "", ts: Date.now() / 1000 });
+    draftReply = node("p");
+    row.append(draftReply);
+    $("latest").append(row);
+  }
+  draftReply.textContent = session.pending;
+  if (follow) thread.scrollTop = thread.scrollHeight;
+}
+
+function status() {
+  const s = session;
+  const confirm = s.display === "confirm",
+    working = s.display === "working";
+  const running = ["listening", "followup", "thinking", "speaking"].includes(s.display);
+  if ((confirm || working) && panel.open) panel.close();
+  if ((confirm || working || running) && $("app").hidden) {
+    managing = false;
+    accounts();
+  }
+  $("alert").hidden = !confirm && !working;
+  $("decline").hidden = !confirm;
+  stopButton.hidden = !running && !working;
+  const parent = working ? $("alert") : panel.open ? panel.querySelector("header") : controls;
+  if (parent !== stopButton.parentElement) parent.insertBefore(stopButton, panel.open ? $("close") : null);
+  if (confirm || working) {
+    say("question", confirm ? s.confirm : s.activity);
+    say(
+      "advice",
+      confirm
+        ? (s.muted ? "Unmute the mic first. " : "") + "Say “yes” or “no” out loud. Typing won’t confirm."
+        : "Move your mouse to the top-left corner of the screen to stop.",
+    );
+  }
+  $("mute-btn").setAttribute("aria-pressed", !!s.muted);
+  $("mute-btn").lastElementChild.textContent = s.muted ? "Unmute" : "Mute mic";
+  $("empty").lastElementChild.textContent = s.muted ? "Type a message." : "Say “Hey Jarvis” or type a message.";
+  for (const el of [input, $("new-chat"), $("mute-btn"), document.querySelector(".send")]) el.disabled = !s.online;
+  $("provider").disabled = !s.online || confirm || working || running;
+  $("details").disabled = confirm || working;
+}
+
+$("mute-btn").onclick = () => act(session.muted ? "unmute" : "mute");
+$("decline").onclick = stopButton.onclick = () => act("interrupt");
+$("new-chat").onclick = async () => {
+  if (await act("new_chat")) input.focus();
+};
+input.oninput = () => {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 96) + "px";
+};
+input.onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    input.form.requestSubmit();
+  }
+};
+input.form.onsubmit = async (e) => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return input.focus();
+  if (session.confirm) {
+    input.select();
+    say("error", "Answer out loud. Typing won’t confirm.");
+    return;
+  }
+  input.value = "";
+  input.style.height = "auto";
+  input.focus();
+  if (!(await act("chat", text)) && !input.value) {
+    input.value = text;
+    input.oninput();
+  }
+};
+
+$("details").onclick = () => {
+  panel.showModal();
+  renderDetails();
+  panel.querySelector(".scroll").scrollTop = 0;
+  status();
+};
+$("close").onclick = () => panel.close();
+panel.onclose = status;
+panel.onclick = (e) => {
+  if (e.target !== panel) return;
+  const r = panel.getBoundingClientRect();
+  if (e.x < r.left || e.x > r.right || e.y < r.top || e.y > r.bottom) panel.close();
+};
+$("notes").onclick = () => act("open_notes");
+
+function render(e) {
+  switch (e.kind) {
+    case "reply_delta":
+      stream();
+      return;
+    case "snapshot":
+      accounts();
+      chat();
+      if (panel.open) renderDetails();
+      break;
+    case "connections":
+      accounts();
+      break;
+    case "offline":
+      accounts();
+      break;
+    case "chat_switched":
+    case "ui":
+      if (e.kind === "chat_switched" || e.action === "new_chat") {
+        note = e.kind === "chat_switched" && inUse ? inUse.name + " is connected." : "";
+        say("announce", note || "New chat");
+        input.value = "";
+        input.style.height = "auto";
+        expanded = false;
+        chat();
+      }
+      break;
+    case "transcript":
+      expanded = false;
+      chat();
+      say("announce", (e.typed ? "You typed " : "You said ") + e.text);
+      break;
+    case "reply_done":
+      if ($("error").textContent === "Answer out loud. Typing won’t confirm.") say("error", "");
+      chat(atEnd());
+      say("announce", e.interrupted ? "Stopped" : "Jarvis replied. " + e.text);
+      break;
+    case "error":
+      say("error", e.message);
+      chat();
+      break;
+    case "confirm":
+      say("error", "");
+      break;
+  }
+  if (["state", "snapshot", "confirm", "computer", "ui", "reply_done", "offline", "connections"].includes(e.kind))
+    status();
+  updateDetails(e);
+}
+listen(render);
+document.fonts.ready.then(() => {
+  thread.scrollTop = thread.scrollHeight;
+});

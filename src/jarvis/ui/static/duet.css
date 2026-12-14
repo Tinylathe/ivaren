@@ -1,0 +1,121 @@
+@font-face {
+  font-family: Lexend;
+  src: url(fonts/lexend.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --button: var(--accent);
+  --on: var(--bg);
+  margin: 0;
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  --bg: #201b2c;
+  --ink: #fff8f2;
+  --surface: #302a3d;
+  --accent: #ffbc94;
+  --dim: #c5bbcf;
+  --line: #595068;
+  --font: Lexend, "Segoe UI", sans-serif;
+  --radius: 24px;
+  --violet: #d4b6ff;
+  font-weight: 350;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  line-height: 1.18;
+}
+small,
+time {
+  color: var(--dim);
+  font-size: 13px;
+}
+small {
+  display: block;
+}
+canvas {
+  display: block;
+  aspect-ratio: 1;
+  flex: none;
+}
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background:
+    radial-gradient(ellipse at 36% 36%, #4c2d3a, transparent 59%),
+    radial-gradient(ellipse at 69% 64%, #3c3056, transparent 56%), #302439;
+}
+.center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  text-align: center;
+}
+.stage canvas {
+  width: min(37vw, 49vh);
+}
+.center h2 {
+  font-size: clamp(36px, 4.3vw, 68px);
+  letter-spacing: -0.06em;
+  line-height: 1.07;
+  font-weight: 420;
+}
+.center p {
+  color: #e2d7e8;
+  font-size: clamp(15px, 1.25vw, 20px);
+}
+[data-state="confirm"] #state {
+  color: #fff0c4;
+}
+[data-state="offline"] .center #state {
+  font-size: clamp(28px, 3.7vw, 60px);
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible),
+[tabindex="-1"]:focus {
+  outline: none;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+@media (max-height: 750px) {
+  .stage canvas {
+    width: min(35vw, 43vh);
+  }
+  .center h2 {
+    font-size: 42px;
+  }
+}
