@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+import threading
 import time
 from ctypes import wintypes
 
@@ -58,6 +59,7 @@ class Win32ScreenIO:
         pyautogui.FAILSAFE = True   # mouse into the top-left corner aborts
         pyautogui.PAUSE = 0.05
         self.pg = pyautogui
+        self.cancel = threading.Event()  # set by the Stop button; checked while typing
         self._pid = os.getpid()
         self._com = False
 
@@ -173,8 +175,8 @@ class Win32ScreenIO:
 
     def type_text(self, text: str) -> None:
         for ch in text:
-            if self.pg.position() == (0, 0):
-                raise self.pg.FailSafeException("mouse moved to the corner")
+            if self.cancel.is_set() or self.pg.position() == (0, 0):
+                raise self.pg.FailSafeException("stopped by the user")
             if ch == "\n":
                 self.pg.press("enter")
             elif ch == "\t":

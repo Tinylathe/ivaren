@@ -127,7 +127,6 @@ models = "models"
 enabled = true
 port = 8765
 pill = true
-palette = "cyan"                  # cyan | blue | ember | ice
 
 [weather]
 label = ""                    # your city (the installer writes it to %APPDATA%\Jarvis\config.toml)

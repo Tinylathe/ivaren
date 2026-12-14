@@ -137,7 +137,7 @@ async def test_failsafe_stops_until_next_look():
         raise FailSafeException()
     fio.click = boom
     t, _ = make(fio)
-    assert "moved the mouse to the corner" in text_of(await t.mouse("click", 10, 10))
+    assert "Stopped by the user" in text_of(await t.mouse("click", 10, 10))
     assert text_of(await t.keyboard(text="x")).startswith("Refused")
     await t.look()
     assert not text_of(await t.keyboard(text="x")).startswith("Refused")

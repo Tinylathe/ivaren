@@ -200,7 +200,7 @@ async def test_unknown_buttons_are_refused(rig):
 async def test_the_window_gets_and_sends_connections(rig):
     from jarvis.events import EventBus
     p = DashboardProvider(bus=EventBus(), assistant=None, requests_path=Path("x"), nightly_path=Path("x"), usage=dict,
-                          memory=dict, weather=None, mic_level=lambda: 0, palette="cyan", connections=rig.c)
+                          memory=dict, weather=None, mic_level=lambda: 0, connections=rig.c)
     assert p.snapshot()["connections"]["items"][0]["name"] == "ChatGPT"
     assert await p.action("connect", CHATGPT) is True
     await rig.c._task

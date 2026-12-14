@@ -97,7 +97,7 @@ class UiCfg:
     enabled: bool = True
     port: int = 8765
     pill: bool = True
-    palette: str = "cyan"
+    palette: str = ""  # no longer used; still accepted so older personal settings keep working
 
 
 @dataclass(frozen=True)

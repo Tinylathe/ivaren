@@ -136,12 +136,12 @@ async def test_provider_snapshot_shape(tmp_path):
     p = DashboardProvider(bus=bus, assistant=A(), requests_path=tmp_path / "requests.jsonl",
                           nightly_path=tmp_path / "nightly_status.json", usage=lambda: {"five_hour": {"used_pct": 40}},
                           memory=lambda: {"conversations": [], "rag": {"items": 0}}, weather=None,
-                          mic_level=lambda: 0.2, palette="cyan")
+                          mic_level=lambda: 0.2)
     bus.publish("transcript", text="hello")
     bus.publish("reply_done", text="Hi there.")
     snap = p.snapshot()
     assert snap["state"] == "idle" and snap["tier_mix"] == {"simple": 1} and snap["nightly"]["done"] == 3
-    assert snap["usage"]["five_hour"]["used_pct"] == 40 and snap["palette"] == "cyan"
+    assert snap["usage"]["five_hour"]["used_pct"] == 40
     assert [e["kind"] for e in snap["log"]][-2:] == ["transcript", "reply_done"]
     assert await p.action("mute") and p.assistant.muted is True
-    assert await p.action("palette", "ember") and p.snapshot()["palette"] == "ember"
+    assert not await p.action("open_notes")  # no notes folder was given

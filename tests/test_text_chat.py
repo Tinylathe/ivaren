@@ -2,6 +2,7 @@
 from fakes import wait_until
 from jarvis.assistant import Conversation
 from jarvis.config import HudCfg
+from jarvis.events import EventBus
 from jarvis.ui.hud_controller import HudController
 from test_assistant import make, running
 
@@ -73,7 +74,7 @@ async def test_chat_action_validated_and_forwarded():
         def submit_text(self, t): got.append(t)
         def new_chat(self): got.append("<new>")
     p = UiProvider.__new__(UiProvider)
-    p.assistant, p.on_window = A(), None
+    p.assistant, p.on_window, p.bus = A(), None, EventBus()
     assert await p.action("chat", "  hello  ") is True
     assert await p.action("chat", "   ") is False
     assert await p.action("chat", "x" * 5000) is False

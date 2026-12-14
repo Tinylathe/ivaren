@@ -36,32 +36,50 @@ def _short(e: dict) -> str:
 
 
 CHAT_MAX_CHARS = 4000
+HISTORY = 60  # messages kept for a window that opens later
 
 
 class DashboardProvider:
     def __init__(self, *, bus, assistant, requests_path: Path, nightly_path: Path, usage: Callable[[], dict],
-                 memory: Callable[[], dict], weather, mic_level: Callable[[], float], palette: str,
-                 vitals=None, on_window: Callable[[str], None] | None = None, time_offset_minutes: float = 0,
+                 memory: Callable[[], dict], weather, mic_level: Callable[[], float],
+                 voice_level: Callable[[], float] = lambda: 0.0, notes=None, vitals=None, on_window: Callable[[str], None] | None = None, time_offset_minutes: float = 0,
                  connections=None) -> None:
         self.connections = connections
         self.time_offset_minutes = time_offset_minutes
         self.bus, self.assistant = bus, assistant
         self.requests_path, self.nightly_path = requests_path, nightly_path
         self.usage, self.memory, self.weather, self.mic_level = usage, memory, weather, mic_level
-        self.palette, self.vitals, self.on_window = palette, vitals, on_window
+        self.voice_level, self.notes = voice_level, notes
+        self.vitals, self.on_window = vitals, on_window
         self._q = bus.subscribe()
         self._log: deque = deque(maxlen=80)
         self._transcript = self._reply = ""
+        self._messages: deque = deque(maxlen=HISTORY)
+        self._confirm: str | None = None   # the question that waits for a spoken answer
+        self._activity: str | None = None  # what Jarvis is doing on the screen
         self._vitals_last: dict | None = None
         self._weather_last: dict | None = None
 
     def _drain(self) -> None:
         while not self._q.empty():
             e = self._q.get_nowait()
-            if e["kind"] == "transcript":
-                self._transcript = e.get("text", "")
-            elif e["kind"] == "reply_done":
-                self._reply = e.get("text", "")
+            kind, text = e["kind"], e.get("text", "")
+            if kind == "transcript":
+                self._transcript = text
+                if text:
+                    self._messages.append({"who": "typed" if e.get("typed") else "voice", "text": text,
+                                           "ts": e.get("ts", time.time())})
+            elif kind == "reply_done":
+                self._reply, self._activity, self._confirm = text, None, None
+                if text:
+                    self._messages.append({"who": "jarvis", "text": text, "ts": e.get("ts", time.time()),
+                                           "stopped": bool(e.get("interrupted"))})
+            elif kind == "confirm":
+                self._confirm = None if "answer" in e else e.get("question")
+            elif kind == "computer":
+                self._activity = e.get("action")
+            elif kind == "chat_switched" or (kind == "ui" and e.get("action") == "new_chat"):
+                self._messages.clear()
             if e["kind"] in LOGGED and not (e["kind"] == "state" and e.get("state") in ("idle",)):
                 self._log.append({"ts": e.get("ts", time.time()), "kind": e["kind"], "text": _short(e)})
 
@@ -74,10 +92,12 @@ class DashboardProvider:
             nightly = {"state": "not run yet"}
         state = getattr(self.assistant, "state", None)
         return {"state": str(state.value if hasattr(state, "value") else state or "starting"),
-                "muted": getattr(self.assistant, "muted", False), "mic_level": self.mic_level(),
+                "muted": getattr(self.assistant, "muted", False), "mic_level": self.mic_level(), "voice_level": self.voice_level(),
+                "messages": list(self._messages), "confirm": self._confirm, "activity": self._activity,
+                "notes": self.notes.snapshot() if self.notes else None,
                 "transcript": self._transcript, "reply": self._reply, **stats, "usage": self.usage(),
                 "vitals": self._vitals_last, "weather": self._weather_last, "memory": self.memory(),
-                "nightly": nightly, "palette": self.palette, "log": list(self._log), "ts": time.time(),
+                "nightly": nightly, "log": list(self._log), "ts": time.time(),
                 "time_offset_minutes": self.time_offset_minutes,
                 "connections": self.connections.snapshot() if self.connections else None,
                 # pages show UTC + this, so the browser engine's own time-zone idea doesn't matter
@@ -92,6 +112,7 @@ class DashboardProvider:
             return True
         if name == "new_chat":
             self.assistant.new_chat()
+            self.bus.publish("ui", action=name, value=None)  # other windows empty their chat too
             return True
         if name in ("connect", "cancel_connect", "disconnect", "use_ai", "check_connections"):
             return bool(self.connections) and self.connections.act(name, value)
@@ -99,8 +120,8 @@ class DashboardProvider:
             self.assistant.set_muted(name == "mute")
         elif name == "interrupt" and hasattr(self.assistant, "interrupt"):
             self.assistant.interrupt()
-        elif name == "palette" and value in ("cyan", "blue", "ember", "ice"):
-            self.palette = value
+        elif name == "open_notes" and self.notes:
+            return await asyncio.to_thread(self.notes.open)
         elif name in ("show_dashboard", "hide_dashboard") and self.on_window:
             self.on_window(name)
         else:
@@ -125,7 +146,8 @@ class DashboardProvider:
                 if self.weather and tick % 600 == 0:
                     self._weather_last = await self.weather.get()
                     self.bus.publish("weather", weather=self._weather_last)
-                self.bus.publish("mic_level", level=round(self.mic_level(), 3))
+                self.bus.publish("mic_level", level=round(self.mic_level(), 3), voice=round(self.voice_level(), 3))
+                self._drain()  # keeps the history complete while no window asks for it
             except Exception as e:
                 log.debug("dashboard tick failed: %s", e)
             tick += 1

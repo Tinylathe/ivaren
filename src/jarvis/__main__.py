@@ -44,7 +44,7 @@ async def print_events(bus) -> None:
             print(f"  ! {e.get('message')}", flush=True)
 
 
-CONFIRMER: dict = {}  # filled with Assistant.confirm once the assistant exists
+CONFIRMER: dict = {}  # fn: Assistant.confirm once the assistant exists; stop_screen: ends a screen action
 
 
 def build_jarvis_tools(cfg, bus, extra_tools=None) -> list:
@@ -55,6 +55,7 @@ def build_jarvis_tools(cfg, bus, extra_tools=None) -> list:
         from jarvis.computer.tools import ComputerTools
         computer = ComputerTools(Win32ScreenIO(), cfg.protect, Path.home(), publish=bus.publish,
                                  confirm_getter=lambda: CONFIRMER.get("fn"))
+        CONFIRMER["stop_screen"] = computer.stop
         extra_tools += computer.mcp_tools()
     except Exception as e:  # no desktop session, missing pyautogui, ...
         log.warning("on-screen computer use unavailable: %s", e)
@@ -117,6 +118,7 @@ async def start_dashboard(cfg, bus, assistant, mic, responder, on_window=None, c
     from jarvis.memory.conversations import ConversationIndex
     from jarvis.memory.rag import RagStore
     from jarvis.ui.data import WeatherCache, open_meteo_url, parse_open_meteo
+    from jarvis.memory.obsidian import Notes
     from jarvis.ui.provider import DashboardProvider
     from jarvis.ui.server import start_server
     from jarvis.ui.vitals import VitalsSampler
@@ -146,7 +148,8 @@ async def start_dashboard(cfg, bus, assistant, mic, responder, on_window=None, c
         bus=bus, assistant=assistant, requests_path=cfg.paths.logs / "requests.jsonl",
         nightly_path=cfg.paths.data / "nightly_status.json",
         usage=lambda: {k: vars(w) for k, w in usage.snapshot().items()}, memory=memory,
-        weather=WeatherCache(fetch_weather), mic_level=lambda: getattr(mic, "level", 0.0), palette=cfg.ui.palette,
+        weather=WeatherCache(fetch_weather), mic_level=lambda: getattr(mic, "level", 0.0),
+        voice_level=lambda: getattr(getattr(assistant, "speaker", None), "level", 0.0), notes=Notes(cfg.paths.vault),
         vitals=VitalsSampler(), time_offset_minutes=cfg.time_offset_minutes, on_window=on_window,
         connections=connections)
     runner = await start_server(provider, cfg.ui.port)
@@ -215,6 +218,7 @@ async def amain(args, desktop=None) -> int:
     elif hasattr(responder, "end"):
         assistant.on_conversation_end = responder.end
     CONFIRMER["fn"] = assistant.confirm
+    assistant.on_stop = lambda: CONFIRMER.get("stop_screen", lambda: None)()
     if connections:
         await connecting
         if not connections.in_use:

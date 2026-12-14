@@ -42,6 +42,12 @@ class ComputerTools:
         self.max_width = max_width
         self.stopped = False
 
+    def stop(self) -> None:
+        """The Stop button: the running action ends, and nothing more happens until a new look."""
+        self.stopped = True
+        if hasattr(self.io, "cancel"):
+            self.io.cancel.set()
+
     # -- geometry -----------------------------------------------------------
     def _scaled_size(self) -> tuple[int, int, int, int]:
         rw, rh = self.io.size()
@@ -56,7 +62,7 @@ class ComputerTools:
     def _block_reason(self, points: list[tuple[int, int]] | None = None, typing: bool = False,
                       keys: str | None = None) -> str | None:
         if self.stopped:
-            return "stopped by the user (mouse moved to the corner); look at the screen again first"
+            return "stopped by the user; look at the screen again first"
         try:
             fg = self.io.foreground()
             wins = self.io.windows()
@@ -101,12 +107,14 @@ class ComputerTools:
             if _is_failsafe(e):
                 self.stopped = True
                 self._say("Stopped by you")
-                return _text("Stopped: the user moved the mouse to the corner. Stop the task and tell the user.")
+                return _text("Stopped by the user. Stop the task and tell the user.")
             log.warning("screen action failed: %s", e)
             return _text(f"That action failed: {e}")
 
     # -- tools --------------------------------------------------------------
     async def look(self) -> dict:
+        if hasattr(self.io, "cancel"):
+            self.io.cancel.clear()
         self._say("Looking at the screen")  # first, so the HUD shrinks to its strip before the user needs the screen
         try:
             fg = self.io.foreground()

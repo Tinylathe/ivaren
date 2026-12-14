@@ -49,7 +49,7 @@ def test_snapshot_clock_offset_is_independent_of_browser_timezone(tmp_path):
         state, muted = "idle", False
     p = DashboardProvider(bus=EventBus(), assistant=A(), requests_path=tmp_path / "r.jsonl",
                           nightly_path=tmp_path / "n.json", usage=lambda: {}, memory=lambda: {}, weather=None,
-                          mic_level=lambda: 0.0, palette="cyan", time_offset_minutes=-60)
+                          mic_level=lambda: 0.0, time_offset_minutes=-60)
     windows_offset = _t.localtime().tm_gmtoff / 60
     assert p.snapshot()["clock_offset_minutes"] == windows_offset - 60
 
