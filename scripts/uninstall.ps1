@@ -12,9 +12,7 @@ if (-not (Test-Path (Join-Path $Root "src\jarvis\assistant.py"))) { Write-Host "
 & (Join-Path $PSScriptRoot "stop-jarvis.ps1")
 Get-JarvisTask $Root | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
 
-$shell = New-Object -ComObject WScript.Shell
-$link = Join-Path ([Environment]::GetFolderPath("Desktop")) "Jarvis.lnk"
-if ((Test-Path $link) -and $shell.CreateShortcut($link).WorkingDirectory -ieq $Root) { Remove-Item $link }
+Remove-JarvisShortcut $Root
 
 foreach ($d in ".venv", "models") { Remove-Item (Join-Path $Root $d) -Recurse -Force -ErrorAction SilentlyContinue }
 if ($AlsoData) {

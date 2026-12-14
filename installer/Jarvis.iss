@@ -55,8 +55,9 @@ FinishedLabel=First, connect ChatGPT or Claude in Jarvis's window. Then say "Hey
 Name: "desktopicon"; Description: "Put a Jarvis shortcut on my desktop"
 Name: "autostart"; Description: "Start Jarvis when I sign in to Windows"
 
+; Only folders that Jarvis made itself. PrepareToInstall has checked that {app} is Jarvis's.
 [InstallDelete]
-Type: filesandordirs; Name: "{app}\src"
+Type: filesandordirs; Name: "{app}\src\jarvis"
 
 [Files]
 Source: "{#Files}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -68,7 +69,9 @@ Name: "{userprograms}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Para
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; Description: "Open Jarvis now"; Flags: postinstall nowait skipifsilent; Check: SetupWorked
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\src"
+Type: filesandordirs; Name: "{app}\src\jarvis"
+Type: filesandordirs; Name: "{app}\src\jarvis.egg-info"
+Type: dirifempty; Name: "{app}\src"
 Type: filesandordirs; Name: "{app}\.venv"
 Type: filesandordirs; Name: "{app}\models"
 Type: dirifempty; Name: "{app}"
@@ -139,11 +142,41 @@ begin
   end;
 end;
 
+function IsJarvis(const Folder: String): Boolean;
+begin
+  Result := FileExists(Folder + '\src\jarvis\__init__.py') and FileExists(Folder + '\setup.ps1');
+end;
+
+function HasForeignFiles(const Folder: String; const OurNames: String): Boolean;
+{ OurNames: what an uninstalled or interrupted Jarvis can leave behind, as '|a|b|' }
+var
+  Found: TFindRec;
+begin
+  Result := False;
+  if FindFirst(Folder + '\*', Found) then
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') and (Pos('|' + Lowercase(Found.Name) + '|', OurNames) = 0) then
+        Result := True;
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
+  App: String;
 begin
   Result := '';
+  App := ExpandConstant('{app}');
+  if not IsJarvis(App) and (HasForeignFiles(App, '|data|logs|models|.venv|src|') or HasForeignFiles(App + '\src', '|')) then
+  begin
+    Result := 'The folder ' + App + ' contains something that isn''t Jarvis, so nothing was changed.' + #13#10#13#10 +
+      'Move or rename that folder, then run JarvisSetup again.';
+    Exit;
+  end;
   if FileExists(ExpandConstant('{app}\scripts\stop-jarvis.ps1')) then
     Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\stop-jarvis.ps1') + '"',
       '', SW_HIDE, ewWaitUntilTerminated, Code);
@@ -180,7 +213,9 @@ begin
   if not WizardIsTaskSelected('desktopicon') then
     Options := Options + ' -NoShortcut';
   if WizardIsTaskSelected('autostart') then
-    Options := Options + ' -Autostart';
+    Options := Options + ' -Autostart'
+  else
+    Options := Options + ' -NoAutostart';
 
   WizardForm.ProgressGauge.Style := npbstMarquee;
   repeat

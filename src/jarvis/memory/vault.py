@@ -29,15 +29,22 @@ class Vault:
 
     def write_conversation(self, conv, title: str, summary: str) -> Path:
         started = datetime.fromtimestamp(conv.started_at)
-        path = self.root / "Conversations" / f"{started:%Y-%m-%d %H%M} - {safe_name(title)}.md"
+        name = f"{started:%Y-%m-%d %H%M} - {safe_name(title)}"
         models = ", ".join(dict.fromkeys(getattr(conv, "models", []) or []))
         lines = ["---", f"session_id: {conv.session_id or ''}", f"conversation_id: {conv.id}",
                  f"date: {started.isoformat(timespec='minutes')}", f"models: [{models}]",
                  "tags: [jarvis/conversation]", "---", "", f"# {title}", "", summary, "", "## Transcript", ""]
         for user, reply in conv.turns:
             lines += [f"**You:** {user}", "", f"**Jarvis:** {reply}", ""]
-        path.write_text("\n".join(lines), encoding="utf-8")
-        return path
+        for n in range(1, 1000):  # two conversations can have the same title within a minute
+            path = self.root / "Conversations" / f"{name}{f' ({n})' if n > 1 else ''}.md"
+            try:
+                with path.open("x", encoding="utf-8") as f:
+                    f.write("\n".join(lines))
+                return path
+            except FileExistsError:
+                continue
+        raise FileExistsError(path)
 
     def _facts(self) -> list[str]:
         try:

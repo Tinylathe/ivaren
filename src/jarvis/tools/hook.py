@@ -31,7 +31,7 @@ def make_pre_tool_use_hook(get_confirmer: Callable[[], Confirmer | None], *, hom
         tool = input_data.get("tool_name", "")
         args = input_data.get("tool_input") or {}
         d = classify_tool_call(tool, args, home=home, cwd=cwd, project=project, protect=protect)
-        log.info("tool %s -> %s (%s)", tool, d.action, d.reason)
+        log.info("tool %s -> %s (%s)", tool, d.action, d.reason.split(":")[0])  # not which file: this log is shared
         if publish:
             publish("tool", tool=tool, action=d.action, reason=d.reason)
         if d.action == "allow":

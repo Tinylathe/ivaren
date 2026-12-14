@@ -31,7 +31,7 @@ mode = "claude-account"
 model = "small.en"             # tiny.en | base.en | small.en | distil-small.en | medium.en
 compute_type = "int8"
 beam_size = 1
-cloud = "groq"                 # cloud Whisper large (needs GROQ_API_KEY env var; falls back to the local model)
+cloud = ""                     # "groq" = your voice clips go to Groq's Whisper large (setup asks first; needs GROQ_API_KEY)
 cloud_model = "whisper-large-v3"   # full model: best with accents (turbo is faster, less accurate)
 prompt = "A conversation with Jarvis, a voice assistant."        # add names/words Jarvis keeps mishearing
 

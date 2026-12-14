@@ -1,0 +1,2 @@
+# Microsoft's C++ libraries, for PCs without them (setup.ps1)
+msvc-runtime==14.44.35112

@@ -173,7 +173,7 @@ class Assistant:
         if self._chat is None:
             self._chat = Conversation()
         self._chat_at = now
-        log.info("typed: %r", text)
+        log.info("typed message, %d characters", len(text))
         self.bus.publish("transcript", text=text, typed=True)
         try:
             await self._turn(self._chat, text, voice=False)
@@ -282,11 +282,13 @@ class Assistant:
         text = (await self.transcriber.transcribe(audio)).strip()
         if self._stop.is_set() or self.muted:
             return None
-        log.info("heard: %r", text)  # kept locally so recognition can be tuned from real examples
+        # People share this log when they report a problem. What was said is only in logs/requests.jsonl, or here with -v.
+        log.info("heard %d characters", len(text))
+        log.debug("heard: %r", text)
         self.bus.publish("transcript", text=text)
         has_prefix, rest = strip_wake_prefix(text)
         if require_prefix and not has_prefix:
-            log.info("candidate rejected: %r", text)
+            log.info("heard something without the wake word")
             return None
         text = rest if has_prefix else text
         if is_noise_transcript(text):

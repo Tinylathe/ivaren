@@ -1,0 +1,4 @@
+# Tools that build the few packages that come as source code. See requirements.txt for how to update the .lock files.
+pip
+setuptools
+wheel

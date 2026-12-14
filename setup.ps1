@@ -1,12 +1,14 @@
 # Jarvis setup for Windows 10/11. Safe to re-run. JarvisSetup.exe, install.ps1 and Install-Jarvis.bat all run this.
 #   powershell -ExecutionPolicy Bypass -File .\setup.ps1 [-NoQuestions] [-WithNightly] [-WithObsidian]
+# Python packages are checked against the checksums in requirements.lock. Programs must be signed by their maker.
 param(
     [switch]$NoQuestions,   # ask nothing: keep the current choices, except those given below
     [string]$City,          # your city, for the weather panel
     [switch]$Autostart,     # start Jarvis at login
+    [switch]$NoAutostart,   # don't, and remove the setting if it was there
     [switch]$WithNightly,   # optional: local Qwen models + nightly memory indexer (needs Ollama, ~8 GB)
     [switch]$WithObsidian,  # optional: install Obsidian and show Jarvis's notes in it
-    [switch]$NoShortcut     # don't create the Desktop shortcut (testing)
+    [switch]$NoShortcut     # no Desktop shortcut, and remove this Jarvis's one
 )
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
@@ -80,33 +82,58 @@ if (-not $BasePy) { Write-Host "Can't continue without Python." -ForegroundColor
 
 Invoke-Step "Windows components" {
     # Jarvis's window needs Microsoft Edge WebView2. Most PCs have it.
-    $webview = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-    if (-not (@("HKLM:\SOFTWARE\WOW6432Node\$webview", "HKLM:\SOFTWARE\$webview", "HKCU:\Software\$webview") | Where-Object { Test-Path $_ })) {
+    function Test-WebView2 {
+        $key = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+        $versions = @("HKLM:\SOFTWARE\WOW6432Node\$key", "HKLM:\SOFTWARE\$key", "HKCU:\Software\$key") |
+            ForEach-Object { (Get-ItemProperty $_ -Name pv -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne "0.0.0.0" }
+        [bool]$versions
+    }
+    if (-not (Test-WebView2)) {
         Write-Host "   Downloading Microsoft Edge WebView2..."
         $file = Get-SignedDownload "https://go.microsoft.com/fwlink/p/?LinkId=2124703" "webview2.exe" "Microsoft Corporation"
-        Start-Process $file -ArgumentList "/silent /install" -Wait
+        $p = Start-Process $file -ArgumentList "/silent /install" -Wait -PassThru
         Remove-Item (Split-Path $file) -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-WebView2)) { throw "WebView2 could not be installed (code $($p.ExitCode)). Check your internet connection and run setup again." }
     }
 }
 
 Invoke-Step "Jarvis's own Python environment (.venv)" {
-    # pip.exe comes last: without it, an earlier setup was interrupted here.
-    if (-not (Test-Path ".venv\Scripts\pip.exe")) { & $BasePy -m venv --clear .venv }
+    # Keep it only if it works: an earlier setup can have been interrupted, its Python can be gone, and one made from
+    # the Microsoft Store's Python can't see this folder.
+    $base = ""
+    if (Test-Path ".venv\Scripts\python.exe") {
+        $ErrorActionPreference = "Continue"
+        $base = "$(& .venv\Scripts\python.exe -c "import sys, pip; print('%d.%d|%s' % (*sys.version_info[:2], sys.base_prefix))" 2>$null)"
+        $ErrorActionPreference = "Stop"
+        $global:LASTEXITCODE = 0
+    }
+    if ($base -notlike "3.11|*" -or $base -like "*\WindowsApps\*" -or $base -like "*PythonSoftwareFoundation*") {
+        & $BasePy -m venv --clear .venv
+    }
 }
 $Py = Join-Path $Root ".venv\Scripts\python.exe"
 
 Invoke-Step "Python packages (a few minutes)" {
-    & $Py -m pip install --upgrade pip --quiet --disable-pip-version-check
-    & $Py -m pip install -r requirements.txt --quiet --disable-pip-version-check
-    if ($LASTEXITCODE) { throw "a download failed. Check your internet connection and run setup again." }
-    & $Py -m pip install -e . --quiet --disable-pip-version-check
+    # First the tools that build packages, then the rest with those tools: nothing is downloaded without a checksum.
+    foreach ($list in @("requirements-build.lock"), @("requirements.lock", "--no-build-isolation")) {
+        & $Py -m pip install --require-hashes -r @list --quiet --disable-pip-version-check
+        if ($LASTEXITCODE) { throw "a download failed. Check your internet connection and run setup again." }
+    }
+    & $Py -m pip install -e . --no-deps --no-build-isolation --quiet --disable-pip-version-check
 }
 
 Invoke-Step "Microsoft's C++ libraries" {
     # Speech recognition needs them. Where Windows lacks them, Jarvis gets its own copy: no administrator needed.
+    function Test-Speech {   # what really matters: do the parts that need them load?
+        $ErrorActionPreference = "Continue"
+        & $Py -c "import jarvis, onnxruntime, ctranslate2, av, piper.espeakbridge" 2>&1 | Select-Object -Last 1 | Out-Host
+        $ok = $LASTEXITCODE -eq 0
+        $global:LASTEXITCODE = 0
+        $ok
+    }
     $dll = Get-Item "$env:SystemRoot\System32\msvcp140.dll" -ErrorAction SilentlyContinue
-    if (-not $dll -or [version]($dll.VersionInfo.FileVersion -replace '[^\d.].*') -lt [version]"14.40") {
-        & $Py -m pip install "msvc-runtime==14.44.35112" --quiet --disable-pip-version-check
+    if (-not $dll -or [version]($dll.VersionInfo.FileVersion -replace '[^\d.].*') -lt [version]"14.40" -or -not (Test-Speech)) {
+        & $Py -m pip install --require-hashes -r requirements-cpp.lock --quiet --disable-pip-version-check
         if ($LASTEXITCODE) { throw "a download failed. Check your internet connection and run setup again." }
         $files = @(Get-Item ".venv\msvcp140*.dll", ".venv\concrt140.dll", ".venv\Scripts\*140*.dll")
         foreach ($f in $files) {
@@ -117,6 +144,7 @@ Invoke-Step "Microsoft's C++ libraries" {
             }
         }
         Write-Host "   Added Jarvis's own copy."
+        if (-not (Test-Speech)) { throw "speech recognition can't start on this PC (see the line above)" }
     }
 }
 
@@ -153,7 +181,11 @@ if (-not $NoQuestions) {
     $groq = Read-Secret "Groq key (or just press Enter)"
     if ($groq -like "gsk_*") {
         [Environment]::SetEnvironmentVariable("GROQ_API_KEY", $groq, "User")
-        Write-Host "   Groq key saved to your Windows user environment." -ForegroundColor Green
+        Invoke-Step "Use Groq for speech recognition" { & $Py -m jarvis.setup_user --cloud-speech groq }
+    } elseif ([Environment]::GetEnvironmentVariable("GROQ_API_KEY", "User")) {
+        # A key that is already on this PC may be there for another program: it is never used without a yes.
+        $use = (Ask "There is already a Groq key on this PC. Let Jarvis send your voice clips to Groq with it? (y/n)" "n") -match "^(y|yes|o|oui)$"
+        Invoke-Step "Save your speech setting" { & $Py -m jarvis.setup_user --cloud-speech $(if ($use) { "groq" } else { "off" }) }
     }
     Remove-Variable groq
 
@@ -167,6 +199,7 @@ if (-not $NoQuestions) {
 
     $yes = "^(y|yes|o|oui)$"
     $Autostart = (Ask "Start Jarvis automatically when you log in? (y/n)" "y") -match $yes
+    $NoAutostart = -not $Autostart
 
     if (-not $WithObsidian) {
         Write-Host ""
@@ -196,12 +229,15 @@ if ($WithNightly) {
     }
 }
 
-if (-not $NoShortcut) { Invoke-Step "Desktop shortcut" { & $Py scripts\make_shortcut.py } -Optional }
+if ($NoShortcut) { Remove-JarvisShortcut $Root }
+else { Invoke-Step "Desktop shortcut" { & $Py scripts\make_shortcut.py } -Optional }
 
 if ($Autostart) {
     Invoke-Step "Start Jarvis at login" {
         & powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\install-startup.ps1")
     } -Optional
+} elseif ($NoAutostart) {
+    Invoke-Step "Don't start Jarvis at login" { & (Join-Path $Root "scripts\uninstall-startup.ps1") } -Optional
 }
 
 Write-Host ""
