@@ -160,8 +160,10 @@ function createLoop(canvas) {
   }
 
   function animate(now) {
-    frame = requestAnimationFrame(animate);
-    if (now < due - 1) return;
+    if (now < due - 1) {
+      frame = requestAnimationFrame(animate);
+      return;
+    }
     const dt = last ? Math.min(0.08, (now - last) / 1000) : 0;
     last = now;
     const active = target[0] > 0.1 || target === poses.confirm;
@@ -183,6 +185,9 @@ function createLoop(canvas) {
     turn += dt * current[0];
     wave += dt * (current[1] + level * 7);
     draw();
+    // Leave the tray pill and resting dashboard still once their transition settles.
+    if (active || detail || level > 0.005 || Math.abs(current[5] - target[5]) > 0.005)
+      frame = requestAnimationFrame(animate);
   }
 
   function sync() {
@@ -219,6 +224,7 @@ function createLoop(canvas) {
   // WebView2 still reports a hidden window as visible, so desktop.py says when ours is hidden.
   window.jarvisShown = (on) => {
     shown = on;
+    if (!on) document.querySelector("dialog[open]")?.close();
     sync();
   };
   reduce.addEventListener("change", sync);
@@ -236,7 +242,7 @@ function createLoop(canvas) {
       name = state;
       target = poses[state] || poses.offline;
       silence = due = 0;
-      if (reduce.matches) sync();
+      sync();
     },
     setLevels(input, output) {
       mic = Math.sqrt(Math.min(1, Math.max(0, input || 0)));

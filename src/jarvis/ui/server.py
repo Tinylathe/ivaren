@@ -67,8 +67,12 @@ def create_app(provider, port: int, key: str) -> web.Application:
     async def arc(_):
         return web.FileResponse(STATIC / "arc.html")
 
-    async def snapshot(_):
-        return web.json_response(provider.snapshot(), dumps=lambda o: json.dumps(o, default=str))
+    async def snapshot(request):
+        data = provider.live_snapshot() if "live" in request.query else provider.snapshot()
+        return web.json_response(data, dumps=lambda o: json.dumps(o, default=str))
+
+    async def reading(request):
+        return web.json_response(await provider.reading(request.match_info["kind"]))
 
     async def action(request):
         try:
@@ -111,6 +115,7 @@ def create_app(provider, port: int, key: str) -> web.Application:
     app.router.add_get("/pill", pill)
     app.router.add_get("/arc", arc)
     app.router.add_get("/api/snapshot", snapshot)
+    app.router.add_get("/api/{kind:vitals|weather}", reading)
     app.router.add_post("/api/action", action)
     app.router.add_get("/ws", ws_handler)
     app.router.add_static("/static/", STATIC)

@@ -76,6 +76,36 @@ KEY = new_key()
 OURS = {"Host": "127.0.0.1:8765", "X-Jarvis-Key": KEY}
 
 
+async def test_idle_dashboard_waits_for_events_and_samples_only_on_demand(tmp_path):
+    from unittest.mock import Mock
+    from jarvis.events import EventBus
+    from jarvis.ui.provider import DashboardProvider
+
+    bus, vitals, memory = EventBus(), Mock(), Mock()
+    assistant = Mock(state="idle", muted=False)
+    p = DashboardProvider(bus=bus, assistant=assistant, requests_path=tmp_path / "r",
+                          nightly_path=tmp_path / "n", usage=dict, memory=memory, weather=None,
+                          mic_level=lambda: 0.2, vitals=vitals)
+    queue = bus.subscribe()
+    task = asyncio.create_task(p.run())
+    try:
+        await asyncio.sleep(0.15)
+        assert queue.empty()
+        assert p.live_snapshot()["state"] == "idle"
+        memory.assert_not_called()
+        vitals.sample.assert_not_called()
+        assistant.state = "listening"
+        bus.publish("state", state="listening")
+        assert (await queue.get())["kind"] == "state"
+        level = await asyncio.wait_for(queue.get(), 1)
+        assert level["kind"] == "mic_level" and level["level"] == 0.2
+        await p.reading("vitals")
+        vitals.sample.assert_called_once()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 async def client_for(provider):
     c = TestClient(TestServer(create_app(provider, port=8765, key=KEY)))
     await c.start_server()

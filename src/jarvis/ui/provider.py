@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import time
 from collections import deque
 from pathlib import Path
@@ -12,7 +11,6 @@ from typing import Callable
 from jarvis.reqlog import read_requests
 from jarvis.ui.data import request_stats
 
-log = logging.getLogger(__name__)
 LOGGED = {"state", "transcript", "reply_done", "request", "confirm", "tool", "memory", "error", "computer"}
 
 
@@ -60,9 +58,9 @@ class DashboardProvider:
         self._vitals_last: dict | None = None
         self._weather_last: dict | None = None
 
-    def _drain(self) -> None:
-        while not self._q.empty():
-            e = self._q.get_nowait()
+    def _drain(self, first=None) -> None:
+        while first is not None or not self._q.empty():
+            e, first = first if first is not None else self._q.get_nowait(), None
             kind, text = e["kind"], e.get("text", "")
             if kind == "transcript":
                 self._transcript = text
@@ -83,25 +81,36 @@ class DashboardProvider:
             if e["kind"] in LOGGED and not (e["kind"] == "state" and e.get("state") in ("idle",)):
                 self._log.append({"ts": e.get("ts", time.time()), "kind": e["kind"], "text": _short(e)})
 
-    def snapshot(self) -> dict:
+    def live_snapshot(self) -> dict:
         self._drain()
+        state = getattr(self.assistant, "state", None)
+        return {"state": str(state.value if hasattr(state, "value") else state or "starting"),
+                "muted": getattr(self.assistant, "muted", False), "mic_level": self.mic_level(), "voice_level": self.voice_level(),
+                "messages": list(self._messages), "confirm": self._confirm, "activity": self._activity,
+                "transcript": self._transcript, "reply": self._reply, "ts": time.time(),
+                "log": list(self._log),
+                "time_offset_minutes": self.time_offset_minutes,
+                "connections": self.connections.snapshot() if self.connections else None,
+                # pages show UTC + this, so the browser engine's own time-zone idea doesn't matter
+                "clock_offset_minutes": time.localtime().tm_gmtoff / 60 + self.time_offset_minutes}
+
+    def snapshot(self) -> dict:
         stats = request_stats(read_requests(self.requests_path, 300))
         try:
             nightly = json.loads(self.nightly_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             nightly = {"state": "not run yet"}
-        state = getattr(self.assistant, "state", None)
-        return {"state": str(state.value if hasattr(state, "value") else state or "starting"),
-                "muted": getattr(self.assistant, "muted", False), "mic_level": self.mic_level(), "voice_level": self.voice_level(),
-                "messages": list(self._messages), "confirm": self._confirm, "activity": self._activity,
+        return {**self.live_snapshot(), **stats, "nightly": nightly, "usage": self.usage(),
                 "notes": self.notes.snapshot() if self.notes else None,
-                "transcript": self._transcript, "reply": self._reply, **stats, "usage": self.usage(),
-                "vitals": self._vitals_last, "weather": self._weather_last, "memory": self.memory(),
-                "nightly": nightly, "log": list(self._log), "ts": time.time(),
-                "time_offset_minutes": self.time_offset_minutes,
-                "connections": self.connections.snapshot() if self.connections else None,
-                # pages show UTC + this, so the browser engine's own time-zone idea doesn't matter
-                "clock_offset_minutes": time.localtime().tm_gmtoff / 60 + self.time_offset_minutes}
+                "vitals": self._vitals_last, "weather": self._weather_last, "memory": self.memory()}
+
+    async def reading(self, kind: str):
+        if kind == "vitals" and self.vitals:
+            self._vitals_last = await asyncio.to_thread(self.vitals.sample)
+            return self._vitals_last
+        if kind == "weather" and self.weather:
+            self._weather_last = await self.weather.get()
+            return self._weather_last
 
     async def action(self, name: str, value=None) -> bool:
         if name == "chat":
@@ -136,19 +145,17 @@ class DashboardProvider:
         self.bus.unsubscribe(q)
 
     async def run(self) -> None:
-        """Background: vitals every 2 s, mic level 10x/s, weather every 15 min."""
-        tick = 0
+        """Sleep between events. Only a moving audio meter needs periodic updates."""
+        next_level = 0.0
         while True:
+            timeout = None
+            if self.assistant.state in ("listening", "followup", "speaking"):
+                now = time.monotonic()
+                if now >= next_level:
+                    self.bus.publish("mic_level", level=round(self.mic_level(), 3), voice=round(self.voice_level(), 3))
+                    next_level = now + 0.1
+                timeout = next_level - now
             try:
-                if self.vitals and tick % 20 == 0:
-                    self._vitals_last = await asyncio.to_thread(self.vitals.sample)
-                    self.bus.publish("vitals", vitals=self._vitals_last)
-                if self.weather and tick % 600 == 0:
-                    self._weather_last = await self.weather.get()
-                    self.bus.publish("weather", weather=self._weather_last)
-                self.bus.publish("mic_level", level=round(self.mic_level(), 3), voice=round(self.voice_level(), 3))
-                self._drain()  # keeps the history complete while no window asks for it
-            except Exception as e:
-                log.debug("dashboard tick failed: %s", e)
-            tick += 1
-            await asyncio.sleep(0.1)
+                self._drain(await asyncio.wait_for(self._q.get(), timeout))
+            except TimeoutError:
+                pass

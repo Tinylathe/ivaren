@@ -134,7 +134,7 @@ function listen(render) {
     ws.onopen = async () => {
       let snapshot;
       try {
-        const response = await fetch("/api/snapshot", {
+        const response = await fetch("/api/snapshot?live", {
           cache: "no-store",
           headers: { "X-Jarvis-Key": window.jarvisKey },
           signal: AbortSignal.timeout(8000),

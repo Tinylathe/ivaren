@@ -224,11 +224,14 @@ function logEntry(e) {
   return row;
 }
 
-function renderDetails() {
+function renderNotes() {
   const notes = session.notes;
   $("notes").hidden = !notes;
   say("notes", notes?.obsidian ? "Open my notes in Obsidian" : "Open my notes");
   say("notes-path", notes?.path || "");
+}
+function renderDetails() {
+  renderNotes();
   say("notes-error", "");
   clock();
   usage();
@@ -238,7 +241,27 @@ function renderDetails() {
   stats();
   $("log").replaceChildren(...(session.log || []).slice(-60).reverse().map(logEntry));
   refreshDetails();
+  poll("vitals");
+  poll("weather");
 }
+
+// Only the open Details dialog needs process enumeration and weather.
+const polling = new Set();
+async function poll(kind) {
+  if (!panel.open || document.hidden || !session.online || polling.has(kind)) return;
+  polling.add(kind);
+  try {
+    const headers = { "X-Jarvis-Key": window.jarvisKey };
+    const response = await fetch("/api/" + kind, { cache: "no-store", headers });
+    if (response.ok) updateDetails({ kind, [kind]: await response.json() });
+  } catch {
+    // Keep the last reading until the next refresh.
+  } finally {
+    polling.delete(kind);
+  }
+}
+setInterval(() => poll("vitals"), 2000);
+setInterval(() => poll("weather"), 60000);
 
 // Snapshot-only data, deliberately kept separate from the live turn.
 async function refreshDetails() {
@@ -247,7 +270,8 @@ async function refreshDetails() {
     const headers = { "X-Jarvis-Key": window.jarvisKey };
     const s = await (await fetch("/api/snapshot", { cache: "no-store", headers })).json();
     if (!panel.open) return;
-    for (const key of ["memory", "nightly", "recent", "tier_mix", "latency"]) session[key] = s[key];
+    for (const key of ["memory", "nightly", "recent", "tier_mix", "latency", "notes", "usage"]) session[key] = s[key];
+    renderNotes();
     memory();
     stats();
     usage();
