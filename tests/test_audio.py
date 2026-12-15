@@ -7,6 +7,29 @@ from jarvis.audio import devices
 from jarvis.audio.chime import make_chime
 from jarvis.audio.mic import FRAME, MicStream
 
+
+def test_models_load_once_on_demand(monkeypatch, tmp_path):
+    import sys
+    from unittest.mock import Mock
+    from jarvis.audio.speaker import Speaker
+    from jarvis.stt import Transcriber
+
+    piper, whisper = Mock(), Mock()
+    monkeypatch.setitem(sys.modules, "piper", piper)
+    monkeypatch.setitem(sys.modules, "faster_whisper", whisper)
+    piper.PiperVoice.load.return_value.config.sample_rate = 16000
+    piper.PiperVoice.load.return_value.synthesize.return_value = []
+    speaker = Speaker(tmp_path / "voice.onnx")
+    transcriber = Transcriber()
+    piper.PiperVoice.load.assert_not_called()
+    whisper.WhisperModel.assert_not_called()
+    assert transcriber.model is transcriber.model
+    whisper.WhisperModel.assert_called_once()
+    speaker.synth("first")
+    speaker.synth("second")
+    piper.PiperVoice.load.assert_called_once()
+
+
 FAKE_DEVICES = [
     {"name": "Microphone Array (2- Realtek(R) Audio)", "max_input_channels": 2, "max_output_channels": 0},
     {"name": "Speakers (2- Realtek(R) Audio)", "max_input_channels": 0, "max_output_channels": 2},

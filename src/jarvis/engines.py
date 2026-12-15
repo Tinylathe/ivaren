@@ -64,9 +64,9 @@ def _finish(shared: Shared, cfg, mode, runner, pool, pools, router, ask, usage) 
 
 def build_claude(shared: Shared, mode: str) -> Engine:
     cfg = replace(shared.cfg, auth=AuthCfg(mode))
+    # Keep the time-sensitive router warm. Start only the response tier it actually chooses.
     pool = ClientPool(lambda tier, resume=None: make_options(
-        cfg, tier, resume=resume, system_prompt=build_system_prompt(shared.vault.about_me()), **shared.claude_options),
-        warm=[cfg.tier("default"), cfg.tier("simple")])
+        cfg, tier, resume=resume, system_prompt=build_system_prompt(shared.vault.about_me()), **shared.claude_options))
     router_ask, router_pool = make_router_ask(cfg, ClaudeRunner, ClientPool, make_options)
     ask, summary_pool = make_ask(cfg, cfg.tier("simple"), SUMMARY_SYSTEM_PROMPT)
     return _finish(shared, cfg, mode, ClaudeRunner(), pool, [pool, router_pool, summary_pool], Router(cfg, router_ask),

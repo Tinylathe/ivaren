@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import logging
 import threading
+from functools import cached_property
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -17,19 +18,29 @@ BLOCK = 1024
 class Speaker:
     def __init__(self, voice_path: Path, length_scale: float = 1.12, device: int | None = None,
                  sentence_silence: float = 0.15, sink_dir: Path | None = None) -> None:
-        from piper import PiperVoice, SynthesisConfig
         self.sink_dir = sink_dir  # --simulate: write WAVs instead of playing
         self._sink_n = 0
-        self.voice = PiperVoice.load(str(voice_path))
-        self.syn = SynthesisConfig(length_scale=length_scale)
-        self.sample_rate = self.voice.config.sample_rate
+        self.voice_path, self.length_scale = voice_path, length_scale
+        self.sentence_silence = sentence_silence
         self.device = device
-        self.gap = np.zeros(int(sentence_silence * self.sample_rate), dtype=np.float32)
         self._stop = threading.Event()
         self.speaking = False
         self.playing = False
         self.level = 0.0  # loudness of what is playing now, 0..1, for the window's animation
         self._queue: asyncio.Queue | None = None
+
+    @cached_property
+    def voice(self):
+        # Typed chats and wake commands such as Quit need no speech synthesizer.
+        from piper import PiperVoice, SynthesisConfig
+        self.syn = SynthesisConfig(length_scale=self.length_scale)
+        voice = PiperVoice.load(str(self.voice_path))
+        self.gap = np.zeros(int(self.sentence_silence * voice.config.sample_rate), dtype=np.float32)
+        return voice
+
+    @property
+    def sample_rate(self) -> int:
+        return self.voice.config.sample_rate
 
     def synth(self, text: str) -> np.ndarray:
         chunks = [c.audio_float_array.astype(np.float32) for c in self.voice.synthesize(text, syn_config=self.syn)]

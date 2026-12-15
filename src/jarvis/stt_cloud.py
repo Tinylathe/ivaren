@@ -64,12 +64,15 @@ class CloudTranscriber:
                  prompt: str = DEFAULT_PROMPT, post: Callable[..., Awaitable[dict]] = _aiohttp_post,
                  clock: Callable[[], float] = time.monotonic, backoff: float = 60.0) -> None:
         self.local = local
-        self.model = local.model if hasattr(local, "model") else None  # nightly code reuses .model
         self._key = os.environ.get("GROQ_API_KEY", "") if api_key is None else api_key
         self.cloud_model, self.prompt, self._post = model, prompt, post
         self._clock, self._backoff, self._down_until = clock, backoff, 0.0
         if not self._key:
             log.warning("GROQ_API_KEY not set: using the local speech model")
+
+    @property
+    def model(self):
+        return getattr(self.local, "model", None)
 
     async def transcribe(self, audio: np.ndarray) -> str:
         if not self._key or self._clock() < self._down_until:
