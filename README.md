@@ -90,12 +90,18 @@ A key alone never enables Groq. Run setup again and answer no to switch it off.
   in the tray menu. By voice, say "Hey Jarvis", wait for the chime, then say "close Jarvis" or "quit".
   This releases the microphone and stops the app until you open the Desktop shortcut or sign in to Windows again.
   The independent nightly indexer can still run without opening a window.
-- **Hide to tray** with **Hide**, the minimize button, or "hide dashboard". Jarvis keeps listening with all
+- **Hide** with **Hide to tray**, the minimize button, **Hide** on the corner pill, or "hide dashboard". Jarvis keeps listening with all
   windows hidden. Say "show dashboard", click the tray icon or use the Desktop shortcut to bring it back.
   Say "go to sleep" to mute and use the tray menu to unmute.
 
-The wake detector stays ready. Speech recognition, speech synthesis and Claude's response clients load on
-demand, so the first spoken request or reply can take longer. CPU readings and weather refresh when Details is open.
+### Performance in [0.3.1](https://github.com/Tinylathe/jarvis/releases/tag/v0.3.1)
+
+Compared with 0.3.0, Jarvis used **93% less idle CPU** and **36% less working memory** before the first
+conversation. Startup time fell **71%**, from 6.32 to 1.86 seconds. These are medians of three runs per
+version on one Windows PC with simulated microphone silence and no account checks.
+
+The wake detector stays ready. Jarvis loads speech models and Claude's response clients on demand,
+so the first spoken request or reply can take longer. CPU readings and weather refresh when Details is open.
 
 ## Safety
 
