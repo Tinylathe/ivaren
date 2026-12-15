@@ -86,7 +86,16 @@ A key alone never enables Groq. Run setup again and answer no to switch it off.
 - **Model choice:** with Claude, a quick router picks Haiku, Sonnet or Opus per request; with ChatGPT, Jarvis uses
   one everyday model. Say "think hard" to force the best model, "quick answer" for the fastest.
 - **Memory:** "remember that I prefer metric units", "let's continue where we left off".
-- **Local commands:** "show dashboard", "hide dashboard", "go to sleep" (mute; unmute from the tray icon).
+- **Quit completely** with **Quit Jarvis**, the window's **X**, **Quit** on the corner pill, or **Quit Jarvis**
+  in the tray menu. By voice, say "Hey Jarvis", wait for the chime, then say "close Jarvis" or "quit".
+  This releases the microphone and stops the app until you open the Desktop shortcut or sign in to Windows again.
+  The independent nightly indexer can still run without opening a window.
+- **Hide to tray** with **Hide**, the minimize button, or "hide dashboard". Jarvis keeps listening with all
+  windows hidden. Say "show dashboard", click the tray icon or use the Desktop shortcut to bring it back.
+  Say "go to sleep" to mute and use the tray menu to unmute.
+
+The wake detector stays ready. Speech recognition, speech synthesis and Claude's response clients load on
+demand, so the first spoken request or reply can take longer. CPU readings and weather refresh when Details is open.
 
 ## Safety
 
@@ -169,7 +178,7 @@ Layout: `src/jarvis/assistant.py` (wake, listen, turn loop) · `connections.py` 
 HUD, tray) · `memory/` + `nightly/` (Obsidian notes, optional local indexer with Ollama, run setup with
 `-WithNightly`).
 
-To release: raise the version in `pyproject.toml` and `src/jarvis/__init__.py`, commit, push a tag such as `v0.3.0`.
+To release: raise the version in `pyproject.toml` and `src/jarvis/__init__.py`, commit, push a tag such as `v0.3.1`.
 GitHub then builds `JarvisSetup.exe`, installs it on a clean Windows machine as a test, and publishes it.
 
 Contributions welcome: open an issue first for larger changes.
