@@ -87,6 +87,7 @@ class Assistant:
         self.on_turn_start: Callable[[], None] | None = None
         self._cut = False  # this turn was ended early: none of its tools may act any more
         self._mute_changed = asyncio.Event()
+        self.quit_requested = False
 
     # -- public ---------------------------------------------------------
     def set_muted(self, muted: bool) -> None:
@@ -130,7 +131,7 @@ class Assistant:
         frame_t: asyncio.Task | None = None
         text_t: asyncio.Task | None = None
         try:
-            while True:
+            while not self.quit_requested:
                 self._stop.clear()
                 frame_t = frame_t or asyncio.create_task(self._q.get())
                 text_t = text_t or asyncio.create_task(self._typed.get())
@@ -292,6 +293,10 @@ class Assistant:
         text = rest if has_prefix else text
         if is_noise_transcript(text):
             return None
+        # Includes follow-ups and interruptions, before any AI or recall routing.
+        if cmd := parse_local_command(text):
+            await self._local(cmd)
+            return None
         return text
 
     async def _on_wake(self, hit: str) -> None:
@@ -303,10 +308,6 @@ class Assistant:
         if text is None:
             self._idle()
             return
-        cmd = parse_local_command(text)
-        if cmd:
-            await self._local(cmd)
-            return
         topic = parse_recall(text) if self.recall_lookup else None
         if topic:
             await self._recall(topic)
@@ -314,6 +315,8 @@ class Assistant:
         await self.converse(Conversation(), text)
 
     async def _local(self, cmd: str) -> None:
+        if cmd == "quit":
+            self.quit_requested = True
         reply = await self.on_local_command(cmd) if self.on_local_command else None
         if cmd == "mute":
             await self._say(reply or "Going quiet. Unmute me from the tray.")
@@ -371,6 +374,8 @@ class Assistant:
             await self._say(f"Did you mean {matches[0].title}, or {matches[1].title}?")
             self._set_state(State.LISTENING)
             m = self._pick(await self._listen(self.cfg.vad.start_timeout_seconds + 3), matches[:2])
+            if self.quit_requested:
+                return
             if m is None:
                 await self._say("Never mind, then.")
                 self._idle()
@@ -488,6 +493,9 @@ class Assistant:
                     break
         finally:
             stop.cancel()
+            if not speak.done():
+                self.speaker.stop()
+                speak.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await speak
             self.wake.speaking = False

@@ -41,6 +41,22 @@ function stateName() {
 }
 
 function listen(render) {
+  for (const button of document.querySelectorAll("[data-window]")) {
+    button.onmousedown = (event) => event.stopPropagation(); // Keep the draggable pill still.
+    button.onclick = async () => {
+      try {
+        const response = await fetch("/api/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Jarvis-Key": window.jarvisKey },
+          body: JSON.stringify({ action: button.dataset.window }),
+        });
+        if (response.ok && (await response.json()).ok) return;
+      } catch {
+        // A successful Quit can close the connection before the response arrives.
+      }
+      $("hint").textContent = "Use the Jarvis tray menu.";
+    };
+  }
   function update(event) {
     const state = stateName();
     if (session.display !== state) {

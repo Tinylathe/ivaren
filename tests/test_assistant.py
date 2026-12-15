@@ -47,6 +47,21 @@ async def running(a):
             await task
 
 
+@pytest.mark.parametrize("commands", [["Hey Jarvis, close Jarvis."], ["hello there", "quit"]])
+async def test_voice_quit_stops_run_without_sending_command_to_ai(commands):
+    a, mic, bus, resp, ended = make(["wake"], [16000] * len(commands), commands)
+    seen = []
+
+    async def local(name):
+        seen.append(name)
+
+    a.on_local_command = local
+    await asyncio.wait_for(a.run(), timeout=2)
+    assert seen == ["quit"]
+    assert len(resp.calls) == len(commands) - 1
+    assert not mic.queues
+
+
 async def test_wake_record_transcribe_echo():
     a, mic, bus, resp, ended = make(["wake"], [16000, None], ["What time is it?"])
     async with running(a):

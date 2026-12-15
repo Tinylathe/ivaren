@@ -15,7 +15,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 STATIC = Path(__file__).parent / "static"
-ACTIONS = {"mute", "unmute", "interrupt", "open_notes", "show_dashboard", "hide_dashboard", "chat", "new_chat",
+ACTIONS = {"mute", "unmute", "interrupt", "open_notes", "show_dashboard", "hide_dashboard", "quit", "chat", "new_chat",
            "connect", "cancel_connect", "disconnect", "use_ai", "check_connections"}
 
 
@@ -25,6 +25,11 @@ def new_key() -> str:
 
 def create_app(provider, port: int, key: str) -> web.Application:
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    sockets = set()
+
+    async def shutdown(_):
+        # Open WebViews must not keep runner.cleanup() waiting for the HTTP timeout.
+        await asyncio.gather(*(ws.close(code=1001) for ws in list(sockets)), return_exceptions=True)
 
     @web.middleware
     async def host_guard(request, handler):
@@ -77,8 +82,9 @@ def create_app(provider, port: int, key: str) -> web.Application:
         return web.json_response({"ok": bool(ok)})
 
     async def ws_handler(request):
-        ws = web.WebSocketResponse(heartbeat=20, protocols=("jarvis",))
+        ws = web.WebSocketResponse(heartbeat=20, protocols=("jarvis",), timeout=1)
         await ws.prepare(request)
+        sockets.add(ws)
         q = provider.subscribe()
 
         async def pump():
@@ -91,6 +97,7 @@ def create_app(provider, port: int, key: str) -> web.Application:
                 if msg.type == WSMsgType.ERROR:
                     break
         finally:
+            sockets.discard(ws)
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
@@ -98,6 +105,7 @@ def create_app(provider, port: int, key: str) -> web.Application:
         return ws
 
     app = web.Application(middlewares=[host_guard])
+    app.on_shutdown.append(shutdown)
     app.on_response_prepare.append(no_framing)
     app.router.add_get("/", index)
     app.router.add_get("/pill", pill)

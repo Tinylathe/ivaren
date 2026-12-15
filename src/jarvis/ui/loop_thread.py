@@ -15,6 +15,7 @@ class LoopThread:
         self._task: asyncio.Task | None = None
         self.result = None
         self.error: BaseException | None = None
+        self._stopping = threading.Event()
 
     def _run(self) -> None:
         asyncio.set_event_loop(self.loop)
@@ -44,7 +45,13 @@ class LoopThread:
         if not self.loop.is_closed():
             self.loop.call_soon_threadsafe(fn, *args)
 
-    def stop(self, timeout: float = 10) -> None:
-        if self._task is not None and not self.loop.is_closed():
-            self.loop.call_soon_threadsafe(self._task.cancel)
+    def request_stop(self) -> None:
+        # A second cancel would interrupt the core's finally block during cleanup.
+        if self._task is not None and not self._stopping.is_set():
+            self._stopping.set()
+            with contextlib.suppress(RuntimeError):
+                self.call_soon(self._task.cancel)
+
+    def stop(self, timeout: float = 20) -> None:
+        self.request_stop()
         self.thread.join(timeout)

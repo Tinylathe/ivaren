@@ -30,13 +30,14 @@ def make_icon(state: str) -> Image.Image:
 
 
 class Tray:
-    def __init__(self, *, on_show: Callable[[], None], on_toggle_mute: Callable[[], None],
+    def __init__(self, *, on_show: Callable[[], None], on_hide: Callable[[], None], on_toggle_mute: Callable[[], None],
                  on_quit: Callable[[], None], is_muted: Callable[[], bool]) -> None:
         import pystray
         self.state = "idle"
         menu = pystray.Menu(
             pystray.MenuItem(lambda _: f"Jarvis — {self.state}", None, enabled=False),
             pystray.MenuItem("Show dashboard", lambda *_: on_show(), default=True),
+            pystray.MenuItem("Hide to tray", lambda *_: on_hide()),
             pystray.MenuItem("Mute", lambda *_: on_toggle_mute(), checked=lambda _: is_muted()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit Jarvis", lambda *_: on_quit()),

@@ -103,6 +103,19 @@ async def test_rejects_foreign_host_header(host):
         await c.close()
 
 
+@pytest.mark.parametrize("action", ["quit", "hide_dashboard"])
+async def test_window_controls_require_jarvis_key(action):
+    p = Provider()
+    c = await client_for(p)
+    try:
+        r = await c.post("/api/action", json={"action": action}, headers={"Host": OURS["Host"]})
+        assert r.status == 401 and not p.actions
+        r = await c.post("/api/action", json={"action": action}, headers=OURS)
+        assert r.status == 200 and p.actions == [(action, None)]
+    finally:
+        await c.close()
+
+
 async def test_action_mute_calls_provider():
     p = Provider()
     c = await client_for(p)

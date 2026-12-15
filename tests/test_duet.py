@@ -26,7 +26,7 @@ def test_live_turn_and_confirmation():
     script = r"""
 const assert = require("node:assert/strict");
 const elements = {};
-const document = {body: {dataset: {}}, getElementById: id => elements[id] ??= {}};
+const document = {body: {dataset: {}}, querySelectorAll: () => [], getElementById: id => elements[id] ??= {}};
 const location = {host: "localhost"};
 const window = {jarvisKey: "k"};
 let socket, levels;

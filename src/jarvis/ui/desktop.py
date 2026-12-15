@@ -51,6 +51,11 @@ class DesktopApp:
         self.tray: Tray | None = None
         self.loop_thread: LoopThread | None = None
         self._quitting = False
+        self._closing = False
+        self._windows_ready = threading.Event()
+        self._close_lock = threading.Lock()
+        self.on_quit: Callable[[], None] | None = None
+        self._in_tray = False
         self.show_on_start = False  # desktop shortcut: open the big window right away
         from jarvis.ui.hud_controller import HudController
         self.hud_ctl = HudController(cfg.hud)
@@ -69,6 +74,8 @@ class DesktopApp:
 
     def on_hud_event(self, e: dict) -> None:
         with self._hud_lock:
+            if self._in_tray or self._closing:
+                return
             mode = self.hud_ctl.on_event(e)
         if mode:
             self._apply_hud(mode)
@@ -103,6 +110,8 @@ class DesktopApp:
             hwnd = int(w.native.Handle.ToInt64())
             prev = u.GetForegroundWindow()
             _set_window_style(hwnd, click_through=(mode == "strip"))
+            if self._in_tray or self._closing:
+                return
             w.show()  # must go through pywebview, or WebView2 never paints
             if prev and prev != hwnd and u.GetForegroundWindow() != prev:
                 u.SetForegroundWindow(prev)  # hand the keyboard straight back to what the user was using
@@ -110,7 +119,12 @@ class DesktopApp:
             log.warning("HUD window update failed: %s", e)
 
     def window_action(self, name: str) -> None:
-        (self.show_dashboard if name == "show_dashboard" else self.hide_dashboard)()
+        if name == "quit":
+            self.quit()
+        elif name == "show_dashboard":
+            self.show_dashboard()
+        elif name == "hide_dashboard":
+            self.hide_dashboard()
 
     # -- window control (thread-safe pywebview calls) ------------------------
     def _dash_visibility(self, shown: bool | None = None) -> None:
@@ -128,39 +142,78 @@ class DesktopApp:
         threading.Thread(target=tell, name="dash-visibility", daemon=True).start()
 
     def show_dashboard(self) -> None:
+        if self._closing:
+            return
+        self._in_tray = False
         if self.dash:
             self.dash.show()
             self.dash.maximize()  # big window: the chat needs the room
             self._dash_visibility(True)
         if self.pill:
             self.pill.hide()
+            self._pause_pill()
+
+    def _pause_pill(self) -> None:
+        # The pill only appears on login. A hidden WebView2 can still animate.
+        def pause():
+            try:
+                self.pill.evaluate_js("window.jarvisShown && window.jarvisShown(false)")
+            except Exception:
+                log.debug("pill already closed")
+        threading.Thread(target=pause, daemon=True).start()
 
     def hide_dashboard(self) -> None:
+        if self._closing:
+            return
+        self._in_tray = True
+        self.dismiss_hud()
         if self.dash:
             self.dash.hide()
             self._dash_visibility(False)
-        if self.pill and self.cfg.ui.pill:
-            self.pill.show()
+        if self.pill:
+            self.pill.hide()
+            self._pause_pill()
 
     def toggle_mute(self) -> None:
         a = self.assistant
         if a and self.loop_thread:
             self.loop_thread.call_soon(a.set_muted, not a.muted)
 
-    def quit(self) -> None:
-        self._quitting = True
-        import webview
-        for w in list(webview.windows):
-            try:
-                w.destroy()
-            except Exception:
-                pass
+    def quit(self, closing=None) -> None:
+        with self._close_lock:
+            if self._quitting:
+                return
+            self._quitting = True
+        if self.on_quit:
+            self.on_quit()
+        self.close_windows(closing)
+        if self.loop_thread:
+            self.loop_thread.request_stop()
+
+    def close_windows(self, closing=None) -> None:
+        """Also used for a core failure, which must still return a failure to Task Scheduler."""
+        with self._close_lock:
+            if self._closing:
+                return
+            self._closing = True
+
+        def destroy():
+            # A voice command can arrive while the WebViews are still being created.
+            self._windows_ready.wait()
+            for window in (self.hud, self.pill, self.dash):
+                if window is not None and window is not closing:
+                    try:
+                        window.destroy()
+                    except Exception:
+                        log.exception("could not destroy a window")
+
+        # WinForms invokes closing synchronously. Never re-enter Close on the same form.
+        threading.Thread(target=destroy, name="close-windows", daemon=True).start()
 
     def _on_dash_closing(self):
-        if self._quitting:
-            return True
-        self.hide_dashboard()  # the X button hides; quitting is in the tray menu
-        return False
+        if not self._closing:
+            self.quit(self.dash)
+        return True
 
     def _start_hang_watch(self, stop: threading.Event) -> None:
         """Log all thread stacks if the window thread freezes (Windows then kills Jarvis)."""
@@ -194,7 +247,7 @@ class DesktopApp:
         self._dash_shown = self.show_on_start
         self.dash.events.closing += self._on_dash_closing
         self.dash.events.loaded += lambda: self._dash_visibility()
-        self.dash.events.minimized += lambda: self._dash_visibility(False)
+        self.dash.events.minimized += self.hide_dashboard
         self.dash.events.restored += lambda: self._dash_visibility(True)
         self.dash.events.maximized += lambda: self._dash_visibility(True)
         if self.cfg.ui.pill:
@@ -205,16 +258,19 @@ class DesktopApp:
                 x = y = None
             self.pill = webview.create_window("Jarvis pill", f"{url}/pill#{self.key}", width=PILL_W, height=PILL_H, x=x, y=y,
                                               frameless=True, on_top=True, easy_drag=True, resizable=False,
-                                              focus=False, background_color="#281F35")
-            self.pill.events.closing += lambda: self._quitting
+                                              focus=False, hidden=self.show_on_start, background_color="#281F35")
+            self.pill.events.closing += lambda: self._closing
+            self.pill.events.loaded += lambda: self._pause_pill() if self._dash_shown or self._in_tray else None
         if self.cfg.hud.fullscreen_on_wake or self.cfg.hud.strip_while_working:
             self.hud = webview.create_window("J.A.R.V.I.S.", f"{url}/arc#{self.key}", width=STRIP_W, height=STRIP_H,
                                              frameless=True, on_top=True, focus=False, hidden=True, resizable=False,
                                              background_color="#281F35", js_api=_HudApi(self))
-            self.hud.events.closing += lambda: self._quitting
-        self.tray = Tray(on_show=self.show_dashboard, on_toggle_mute=self.toggle_mute, on_quit=self.quit,
+            self.hud.events.closing += lambda: self._closing
+        self.tray = Tray(on_show=self.show_dashboard, on_hide=self.hide_dashboard,
+                         on_toggle_mute=self.toggle_mute, on_quit=self.quit,
                          is_muted=lambda: bool(self.assistant and self.assistant.muted))
         self.tray.start()
+        self._windows_ready.set()
         stop_watch = threading.Event()
         from jarvis.single_instance import on_show_request
         on_show_request(self.show_dashboard, stop_watch)  # Jarvis was started again: show the window
@@ -225,4 +281,4 @@ class DesktopApp:
             stop_watch.set()
             self.tray.stop()
             self.loop_thread.stop()
-        return 1 if self.loop_thread.error else 0  # non-zero lets Task Scheduler restart Jarvis
+        return 1 if self.loop_thread.error and not self._quitting else 0

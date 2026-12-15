@@ -1,3 +1,10 @@
+button[data-window="quit"] {
+  color: var(--accent);
+}
+[data-window]:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 @font-face {
   font-family: Lexend;
   src: url(fonts/lexend.woff2) format("woff2");

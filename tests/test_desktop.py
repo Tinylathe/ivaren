@@ -12,6 +12,8 @@ from jarvis.ui.tray import STATE_COLORS, make_icon
 @pytest.mark.parametrize("text,cmd", [
     ("show dashboard", "show_dashboard"), ("Open the dashboard.", "show_dashboard"),
     ("hide the dashboard", "hide_dashboard"), ("close dashboard", "hide_dashboard"),
+    ("hide Jarvis", "hide_dashboard"), ("quit", "quit"), ("Please close Jarvis.", "quit"),
+    ("Quit Jarvis!", "quit"), ("don't quit", None), ("close Jarvis notes", None),
     ("go to sleep", "mute"), ("Mute.", "mute"), ("stop listening", "mute"),
     ("what's on my dashboard at work?", None), ("mute the TV in the living room", None), ("hello", None),
 ])
@@ -75,3 +77,63 @@ def test_window_animation_is_paused_while_the_window_is_hidden():
         while (not Window.said or Window.said[-1] != expected) and time.time() < end:
             time.sleep(0.01)
         assert Window.said[-1] == expected
+
+
+def test_hide_to_tray_stays_hidden_until_show_then_x_quits_once():
+    from unittest.mock import Mock
+    from jarvis.config import load_config
+    from jarvis.ui.desktop import DesktopApp
+
+    app = DesktopApp(load_config(user=False))
+    app.on_quit = Mock()
+    app._windows_ready.set()
+    app.loop_thread = Mock()
+    app.pill, app.dash, app.hud = Mock(), Mock(), Mock()
+    app.hud_ctl.mode = "full"
+    app.window_action("hide_dashboard")
+    app.on_hud_event({"kind": "state", "state": "listening"})
+    for window in (app.dash, app.pill, app.hud):
+        window.hide.assert_called_once()
+        window.show.assert_not_called()
+        window.destroy.assert_not_called()
+    app.loop_thread.request_stop.assert_not_called()
+    app.window_action("show_dashboard")
+    app.dash.show.assert_called_once()
+    assert app._on_dash_closing() is True
+    app.quit()
+    app.on_quit.assert_called_once()
+    app.loop_thread.request_stop.assert_called_once()
+
+
+def test_quit_destroys_all_windows_and_stops_core():
+    from unittest.mock import Mock
+    from jarvis.config import load_config
+    from jarvis.ui.desktop import DesktopApp
+
+    app = DesktopApp(load_config(user=False))
+    app.loop_thread = Mock()
+    app.pill, app.dash, app.hud = Mock(), Mock(), Mock()
+    done = threading.Event()
+    app.dash.destroy.side_effect = done.set
+    app._windows_ready.set()
+    app.window_action("quit")
+    assert done.wait(2)
+    for window in (app.dash, app.pill, app.hud):
+        window.destroy.assert_called_once()
+    app.loop_thread.request_stop.assert_called_once()
+
+
+def test_quit_blocks_retries_only_until_reopen_or_next_login(tmp_path, monkeypatch):
+    from jarvis import login
+
+    monkeypatch.setattr(login, "current_login", lambda: "first")
+    start = login.LoginStart(tmp_path)
+    assert start.allowed(explicit=False)
+    start.quit()
+    assert not start.allowed(explicit=False)
+    assert not start.allowed(explicit=False)
+    assert start.allowed(explicit=True)
+    assert start.allowed(explicit=False)
+    start.quit()
+    monkeypatch.setattr(login, "current_login", lambda: "second")
+    assert start.allowed(explicit=False)

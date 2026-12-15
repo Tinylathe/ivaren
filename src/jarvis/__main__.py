@@ -261,6 +261,9 @@ async def amain(args, desktop=None) -> int:
             print(f"Dashboard unavailable ({e.strerror or e}). Change [ui] port in config.toml.", flush=True)
     mic.start()
     async def on_local_command(cmd):
+        if cmd == "quit" and desktop:
+            desktop.quit()
+            return None
         if cmd == "show_dashboard":
             if desktop:
                 desktop.show_dashboard()
@@ -306,15 +309,17 @@ async def amain(args, desktop=None) -> int:
     finally:
         mic.stop()
         printer.cancel()
-        if dashboard:
-            await dashboard.close()
         if state_watch:
             state_watch.cancel()
         if desktop:
-            desktop.quit()
+            desktop.close_windows()
+        if dashboard:
+            await dashboard.close()
         if connections:
-            await responder.close()
-            await connections.close()
+            try:
+                await responder.close()
+            finally:
+                await connections.close()
     return 0
 
 
@@ -342,10 +347,17 @@ def main() -> None:
     setup_logging(cfg, args.verbose)
     if removed:
         log.warning("removed from Jarvis's environment: %s", ", ".join(removed))
+    login = None
+    if cfg.ui.enabled and not (args.simulate or args.no_ui or args.echo):
+        from jarvis.login import LoginStart
+        login = LoginStart(cfg.paths.data)
+        # Login task: pythonw -m jarvis. Desktop shortcut: pythonw -m jarvis --show.
+        if not login.allowed(explicit=args.show or not Path(sys.executable).stem.lower().startswith("pythonw")):
+            return
     if not args.simulate:  # simulations may run beside the real Jarvis
         from jarvis.single_instance import acquire, request_show
         if acquire() is None:
-            if request_show():
+            if not args.show or request_show():
                 sys.exit(0)
             msg = "Jarvis is already running (see the tray icon); not starting a second copy."
             log.warning(msg)
@@ -355,6 +367,8 @@ def main() -> None:
         if cfg.ui.enabled and not args.no_ui and not args.simulate:
             from jarvis.ui.desktop import DesktopApp
             app = DesktopApp(cfg)
+            if login:
+                app.on_quit = login.quit
             app.show_on_start = args.show
             sys.exit(app.run(lambda desktop: amain(args, desktop)))
         sys.exit(asyncio.run(amain(args)))

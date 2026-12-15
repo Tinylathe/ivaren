@@ -122,7 +122,7 @@ class DashboardProvider:
             self.assistant.interrupt()
         elif name == "open_notes" and self.notes:
             return await asyncio.to_thread(self.notes.open)
-        elif name in ("show_dashboard", "hide_dashboard") and self.on_window:
+        elif name in ("show_dashboard", "hide_dashboard", "quit") and self.on_window:
             self.on_window(name)
         else:
             return False

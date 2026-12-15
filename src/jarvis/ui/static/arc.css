@@ -26,6 +26,26 @@ main {
 [data-mode="pill"] canvas {
   width: 46px;
 }
+[data-mode="pill"] main {
+  gap: 6px;
+  padding: 0 8px;
+}
+[data-mode="pill"] main > div {
+  flex: 1;
+}
+[data-mode="pill"] h1 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-mode="pill"] button {
+  position: static;
+  padding: 0 9px;
+  flex: none;
+  min-width: 44px;
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
 [data-mode="pill"] small {
   white-space: nowrap;
   overflow: hidden;
