@@ -169,6 +169,8 @@ class DashboardProvider:
 
     def subscribe(self):
         self._watching += 1
+        if self._q.empty():  # run() may be asleep: wake it, so a window opened now gets the sound level
+            self._q.put_nowait({"kind": "watch"})  # our own queue only, no page sees it
         return self.bus.subscribe()
 
     def unsubscribe(self, q) -> None:

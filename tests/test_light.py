@@ -121,6 +121,20 @@ async def test_a_window_opened_during_a_reply_gets_the_text_so_far(tmp_path):
     assert p.live_snapshot()["pending"] == ""
 
 
+async def test_a_window_opened_while_ivaren_listens_gets_the_sound_level(tmp_path):
+    bus = EventBus()
+    p = dashboard(tmp_path, bus, assistant=Mock(state="listening", muted=False))
+    run = asyncio.create_task(p.run())
+    await asyncio.sleep(0.01)  # no window: it sleeps until something happens
+    q = p.subscribe()
+    seen = []
+    try:
+        await wait_until(lambda: not q.empty() and seen.append(q.get_nowait()["kind"]) is None and "mic_level" in seen, 1)
+        assert set(seen) == {"mic_level"}  # what woke it is no business of the pages
+    finally:
+        run.cancel()
+
+
 async def test_the_window_learns_why_the_microphone_is_silent(tmp_path):
     bus = EventBus()
     p, q = dashboard(tmp_path, bus), bus.subscribe()
