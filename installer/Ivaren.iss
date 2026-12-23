@@ -75,19 +75,18 @@ Type: filesandordirs; Name: "{app}\src\ivaren.egg-info"
 Type: dirifempty; Name: "{app}\src"
 Type: filesandordirs; Name: "{app}\.venv"
 Type: filesandordirs; Name: "{app}\models"
-Type: files; Name: "{app}\.move-unfinished"
 Type: dirifempty; Name: "{app}"
 
 [Code]
 var
   CityPage: TInputQueryWizardPage;
   NotesPage: TInputOptionWizardPage;
-  Worked, InUse: Boolean;
-  Skipped: String;
+  SetupCode: Integer;
+  Skipped, Notes, Setting: String;
 
 function SetupWorked: Boolean;
 begin
-  Result := Worked;
+  Result := SetupCode = 0;
 end;
 
 function ObsidianFound: Boolean;
@@ -114,6 +113,7 @@ procedure InitializeWizard;
 var
   Yes: String;
 begin
+  SetupCode := -1;
   CityPage := CreateInputQueryPage(wpWelcome, 'Your city', 'Ivaren can show the weather.',
     'Type your city, or leave this empty. The weather comes from open-meteo.com, which receives the city''s name.');
   CityPage.Add('City (optional):', False);
@@ -231,15 +231,30 @@ begin
   end
   else if Pos('Skipped (optional). ', S) = 1 then
     Skipped := Skipped + #13#10#13#10 + Copy(S, 21, Length(S))
+  else if Pos('Note. ', S) = 1 then
+    Notes := Notes + #13#10#13#10 + Copy(S, 7, Length(S))
+  else if Pos('Your settings file', Trim(S)) = 1 then
+    Setting := Trim(S)
   else if (Trim(S) <> '') and (Pos('[OK]', S) = 0) and (Length(S) < 200) then
     WizardForm.FilenameLabel.Caption := Trim(S);
+end;
+
+function Problem(const ThenDo: String): String;
+{ setup.ps1 ends with 2 or 3 when the settings and notes of an older version could not be moved. }
+begin
+  case SetupCode of
+    2: Result := Setting + #13#10#13#10 + 'Nothing was moved or lost. Open that file with Notepad and correct the line, then ' + ThenDo;
+    3: Result := 'Some of your older settings or notes are in use, so they could not be moved. Nothing was lost.' + #13#10#13#10 +
+      'Close Obsidian and the windows that show your notes or files, then ' + ThenDo;
+  else
+    Result := 'A part of the setup did not finish. Most often the internet connection was interrupted.' + #13#10#13#10 +
+      'Check it, then ' + ThenDo + ' It continues where it stopped.';
+  end;
 end;
 
 procedure RunSetup;
 var
   Options, City: String;
-  Code: Integer;
-  Again: Boolean;
 begin
   Options := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -NoQuestions';
   City := Trim(CityPage.Values[0]);
@@ -259,18 +274,10 @@ begin
   WizardForm.ProgressGauge.Style := npbstMarquee;
   repeat
     Skipped := '';
-    Again := False;
-    if not ExecAndLogOutput('powershell.exe', Options, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code, @ShowProgress) then
-      Code := -1;
-    Worked := Code = 0;
-    InUse := Code = 3;
-    if InUse then
-      Again := SuppressibleMsgBox('Some of your older settings or notes are in use, so they could not be moved. Nothing was lost.' + #13#10#13#10 +
-        'Close Obsidian and the windows that show your notes or files, then try again.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY
-    else if not Worked then
-      Again := SuppressibleMsgBox('Ivaren could not be set up completely. Most often the internet connection was interrupted.' + #13#10#13#10 +
-        'Try again? It continues where it stopped.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
-  until not Again;
+    Notes := '';
+    if not ExecAndLogOutput('powershell.exe', Options, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, SetupCode, @ShowProgress) then
+      SetupCode := -1;
+  until (SetupCode = 0) or (SuppressibleMsgBox(Problem('try again.'), mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY);
   WizardForm.ProgressGauge.Style := npbstNormal;
 end;
 
@@ -286,23 +293,20 @@ begin
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
   if CurPageID <> wpFinished then
     Exit;
-  if not Worked then
+  if SetupCode <> 0 then
   begin
     WizardForm.FinishedHeadingLabel.Caption := 'Ivaren is not ready yet';
-    if InUse then
-      WizardForm.FinishedLabel.Caption := 'Some of your older settings or notes are in use. Nothing was lost.' + #13#10#13#10 +
-        'Close Obsidian and the windows that show your notes or files, then run IvarenSetup again. Details: ' + ExpandConstant('{log}')
-    else
-      WizardForm.FinishedLabel.Caption := 'A part of the setup did not finish.' + #13#10#13#10 +
-        'Check your internet connection and run IvarenSetup again. Details: ' + ExpandConstant('{log}');
-  end
-  else if Skipped <> '' then
-    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'Optional parts that were skipped:' + Skipped;
+    WizardForm.FinishedLabel.Caption := Problem('run IvarenSetup again.') + #13#10#13#10 + 'Details: ' + ExpandConstant('{log}');
+    Exit;
+  end;
+  if Skipped <> '' then
+    Skipped := #13#10#13#10 + 'Optional parts that were skipped:' + Skipped;
+  WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + Skipped + Notes;
 end;
 
 function GetCustomSetupExitCode: Integer;
 begin
-  if Worked then
+  if SetupCode = 0 then
     Result := 0
   else
     Result := 1;

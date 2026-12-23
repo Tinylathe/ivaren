@@ -19,7 +19,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path / "AppData"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     monkeypatch.setattr(old_name, "ROOT", tmp_path / "Local/Programs/Ivaren")
-    monkeypatch.setattr(old_name, "UNFINISHED", tmp_path / ".move-unfinished")
+    monkeypatch.setattr(old_name, "APPDATA", tmp_path / "AppData")
+    monkeypatch.setattr(old_name, "UNFINISHED", tmp_path / "AppData/Ivaren.unfinished")
     monkeypatch.delenv("IVAREN_USER_CONFIG", raising=False)
     monkeypatch.setattr(old_name, "_obsidian_is_open", lambda: False)
     return tmp_path
@@ -160,11 +161,151 @@ prompt = "Jarvis, Rabat"
     assert (cfg.wake.model, cfg.stt.prompt) == ("hey_ivaren", "Ivaren, Rabat")
 
 
-@pytest.mark.parametrize("text", ["oops = ", '[protect]\npaths = ["~/Jarvis\\u0056ault/x"]\n'])
+@pytest.mark.parametrize("text", ["oops = ", '[protect]\npaths = ["C:\\Users\\me"]\n', 'followup_seconds = "soon"\n',
+                                  '[claude.overrides]\n"go" = "no such tier"\n'])
 def test_settings_that_need_help_stop_before_anything_moves(home, text, capsys):
     make(home, {**OLD, "AppData/Jarvis/config.toml": text})
     assert old_name.main() == 2
-    assert left(home) == sorted(OLD) and "Nothing was moved" in capsys.readouterr().out
+    assert left(home) == sorted([*OLD, "AppData/Ivaren.unfinished"])   # and the app doesn't start without its private list
+    assert "Nothing was moved" in capsys.readouterr().out
+    make(home, {"AppData/Jarvis/config.toml": "followup_seconds = 7\n"})
+    assert old_name.main() == 0 and left(home) == sorted(NEW)
+
+
+@pytest.mark.parametrize("text", ['[protect]\npaths = ["~/Jarvis\\u0056ault/x"]\n', "protect = { paths = [\'\'\'~/JarvisVault/x\'\'\'] }\n",
+                                  '\ufeff[protect]\npaths = ["~/JarvisVault/x"]\n', 'protect.paths = ["~/JarvisVault/./x"]\nstt.prompt = "~/JarvisVault/./x"\n'])
+def test_any_layout_works_and_the_old_settings_are_kept(home, text):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": text})
+    (home / "AppData/Jarvis/config.toml").write_text(text, encoding="utf-8")
+    assert old_name.main() == 0
+    assert load_config().protect.paths == (home / "IvarenVault/x",)
+    assert (home / "AppData/Ivaren/config (before 0.4.0).toml").read_text(encoding="utf-8") == text
+
+
+def test_both_versions_of_a_private_file_stay_private(home):
+    make(home, {**OLD, "JarvisVault/diary.md": "secret", "IvarenVault/diary.md": "new", "JarvisWorkspace/tax/a.txt": "secret", "IvarenWorkspace/tax": "a file",
+                "AppData/Jarvis/config.toml": '[protect]\npaths = ["~/JarvisVault/Diary.md", "~/JarvisWorkspace/tax/a.txt"]\n'
+                                              '[nightly]\nexclude_paths = ["~/JarvisVault/diary.md"]\n'})
+    assert old_name.main() == 0
+    cfg = load_config()
+    for path in ("IvarenVault/diary (before 0.4.0).md", "IvarenWorkspace/tax (before 0.4.0)/a.txt"):
+        assert (home / path).read_text() == "secret" and home / path in cfg.protect.paths
+    assert cfg.nightly.exclude_paths == (home / "IvarenVault/diary.md", home / "IvarenVault/diary (before 0.4.0).md")
+    assert old_name.main() == 0 and load_config().protect == cfg.protect
+
+
+def test_words_that_blocked_the_old_name_block_the_new_one_too(home):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": '[protect]\nkeywords = ["JarvisVault", "bank"]\n[nightly]\nexclude_dirs = ["jarvisvault"]\n'})
+    assert old_name.main() == 0
+    assert load_config().protect.keywords == ("JarvisVault", "IvarenVault", "bank")
+    assert load_config().nightly.exclude_dirs == ("jarvisvault", "ivarenvault")
+
+
+def test_a_linked_folder_is_not_emptied(home, capsys):
+    make(home, {**OLD, "OneDrive/Notes/n.md": "mine", "IvarenVault/new.md": "new"})
+    (home / "JarvisVault/Daily/today.md").unlink()
+    (home / "JarvisVault/Daily").rmdir()
+    (home / "JarvisVault").rmdir()
+    (home / "JarvisVault").symlink_to(home / "OneDrive/Notes", target_is_directory=True)
+    for _ in range(2):
+        assert old_name.main() == 0
+        assert (home / "OneDrive/Notes/n.md").read_text() == "mine" and load_config().paths.vault == home / "JarvisVault"
+        assert f"There are also notes in {home / 'IvarenVault'}" in capsys.readouterr().out
+
+
+def test_another_program_with_the_old_name_is_left_alone(home):
+    files = {"AppData/Jarvis/config.toml": "[server]\nport = 1\n", "AppData/Jarvis/Preferences": "{}", ".jarvis/memory.db": "x",
+             "Local/Programs/Jarvis/Jarvis.exe": "x", "Local/Programs/Jarvis/data/user.db": "x", "Local/Programs/Ivaren/setup.ps1": ""}
+    make(home, files)
+    assert old_name.main() == 0 and left(home) == sorted(files)
+    make(home, OLD)   # both on one PC: only what belongs to this app moves
+    assert old_name.main() == 0
+    assert (home / "AppData/Jarvis/Preferences").exists() and (home / ".jarvis/memory.db").exists()
+    assert (home / "AppData/Ivaren/config.toml").exists() and (home / ".ivaren/codex/auth.json").exists()
+
+
+def test_settings_written_by_hand_count_even_if_everything_else_is_elsewhere(home):
+    make(home, {"AppData/Jarvis/config.toml": '[paths]\nvault = "~/Notes"\n[protect]\npaths = ["~/Taxes"]\n', "Notes/n.md": "n"})
+    assert old_name.main() == 0
+    assert load_config().protect.paths == (home / "Taxes",) and load_config().paths.vault == home / "Notes"
+
+
+@pytest.mark.parametrize("text", ["", 'paths = { workspace = "~/JarvisWorkspace" }\n'])
+def test_notes_in_use_keep_their_name_with_any_layout(home, monkeypatch, text):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": text + "followup_seconds = 7\n"})
+    locked(monkeypatch, "JarvisVault")
+    for _ in range(2):
+        assert old_name.main() == 0
+        cfg = load_config()
+        assert (cfg.paths.vault, cfg.paths.workspace, cfg.followup_seconds) == (home / "JarvisVault", home / "IvarenWorkspace", 7)
+
+
+def test_a_folder_that_can_not_be_read_is_not_taken_for_an_empty_one(home, monkeypatch):
+    make(home, OLD)
+    real = {f: getattr(old_name.os, f) for f in ("scandir", "listdir")}
+    with monkeypatch.context() as m:
+        for f in real:
+            def refuse(p=".", f=f):
+                if Path(p).name == "Jarvis":
+                    raise PermissionError(13, "no", str(p))
+                return real[f](p)
+            m.setattr(old_name.os, f, refuse)
+        assert old_name.main() == 3
+    assert old_name.main() == 0 and left(home) == sorted(NEW)
+
+
+def test_a_file_that_is_locked_for_a_moment_is_not_a_mistake_in_it(home, monkeypatch):
+    make(home, OLD)
+    real = Path.read_text
+
+    def read(self, *a, **k):
+        if self.name == "config.toml" and self.parent.name == "Jarvis":
+            raise PermissionError(13, "in use")
+        return real(self, *a, **k)
+    with monkeypatch.context() as m:
+        m.setattr(Path, "read_text", read)
+        assert old_name.main() == 3
+    assert old_name.main() == 0 and left(home) == sorted(NEW)
+
+
+PRIVATE = '[protect]\npaths = ["~/Taxes"]\n[nightly]\nexclude_paths = ["~/Taxes"]\napproved = true\n[wake]\nthreshold = 0.6\n'
+
+
+def test_another_copy_keeps_its_settings_and_only_the_private_list_counts_for_both(home):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": PRIVATE})
+    assert old_name.main(other_copy=True) == 0
+    assert left(home) == sorted([*OLD, "AppData/Ivaren/config.toml"])
+    cfg = load_config()
+    assert cfg.protect.paths == cfg.nightly.exclude_paths == (home / "Taxes",)
+    assert cfg.wake.threshold == 0.5 and not cfg.nightly.approved
+    make(home, {"AppData/Ivaren/config.toml": 'followup_seconds = 9\n[protect]\npaths = ["~/Work"]\n'})
+    assert old_name.main(other_copy=True) == 0
+    assert load_config().protect.paths == (home / "Taxes", home / "Work") and load_config().followup_seconds == 9
+
+
+def test_a_move_that_was_started_is_finished_even_if_another_copy_shows_up(home, monkeypatch):
+    make(home, OLD)
+    with monkeypatch.context() as m:
+        locked(m, "codex")
+        assert old_name.main() == 3
+    assert old_name.main(other_copy=True) == 0 and left(home) == sorted(NEW)
+
+
+def test_the_app_does_not_start_before_the_update_is_finished(home, monkeypatch, capsys):
+    from ivaren.__main__ import main
+    make(home, {"AppData/Ivaren.unfinished": ""})
+    monkeypatch.setattr("sys.argv", ["ivaren", "--no-ui"])
+    with pytest.raises(SystemExit) as stop:
+        main()
+    assert stop.value.code == 1 and old_name.UNFINISHED_TEXT in capsys.readouterr().out
+
+
+def test_notes_inside_the_files_folder_stay_connected_to_obsidian(home):
+    make(home, {**OLD, "JarvisWorkspace/notes/a.md": "a", "AppData/Jarvis/config.toml": '[paths]\nvault = "~/JarvisWorkspace/notes"\n',
+                "AppData/obsidian/obsidian.json": json.dumps({"vaults": {"a": {"path": str(home / "JarvisWorkspace/notes")}}})})
+    assert old_name.main() == 0
+    assert load_config().paths.vault == home / "IvarenWorkspace/notes"
+    assert json.loads((home / "AppData/obsidian/obsidian.json").read_text())["vaults"]["a"]["path"] == str(home / "IvarenWorkspace/notes")
 
 
 def test_a_folder_the_user_chose_stays(home):
@@ -219,7 +360,7 @@ def test_settings_in_use_stop_the_setup_before_anything_is_lost(home, monkeypatc
     make(home, OLD)
     monkeypatch.setattr(old_name.os, "rename", lambda *a: (_ for _ in ()).throw(PermissionError("in use")))
     assert old_name.main() == 3 and old_name.UNFINISHED.exists()
-    assert left(home) == sorted([*OLD, ".move-unfinished"])
+    assert left(home) == sorted([*OLD, "AppData/Ivaren.unfinished"])
 
 
 def test_chats_that_the_old_uninstaller_left_come_along(home):

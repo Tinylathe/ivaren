@@ -17,7 +17,7 @@ Remove-IvarenShortcut $Root
 foreach ($d in ".venv", "models") { Remove-Item (Join-Path $Root $d) -Recurse -Force -ErrorAction SilentlyContinue }
 if ($AlsoData) {
     foreach ($d in "data", "logs") { Remove-Item (Join-Path $Root $d) -Recurse -Force -ErrorAction SilentlyContinue }
-    foreach ($d in "$env:APPDATA\Ivaren", "$env:USERPROFILE\.ivaren") { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
+    foreach ($d in "$env:APPDATA\Ivaren", "$env:APPDATA\Ivaren.unfinished", "$env:USERPROFILE\.ivaren") { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
     [Environment]::SetEnvironmentVariable("IVAREN_ANTHROPIC_API_KEY", $null, "User")
 }
 if (-not $KeepFolder) { Write-Host "Done. You can now delete this folder: $Root" }

@@ -15,7 +15,8 @@ $Root = $PSScriptRoot
 Set-Location $Root
 $script:Failed = @()
 $script:Skipped = @()
-$script:InUse = $false
+$script:Notes = @()
+$script:Code = 1
 . (Join-Path $Root "scripts\common.ps1")
 . (Join-Path $Root "scripts\old-name.ps1")
 
@@ -56,6 +57,8 @@ Write-Host "==============================================" -ForegroundColor Cya
 # Never let a stray API key leak into this setup or into Ivaren.
 Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue
 Remove-Item Env:ANTHROPIC_AUTH_TOKEN -ErrorAction SilentlyContinue
+
+if ((Test-OldName $Root) -and -not (Test-Path -LiteralPath $Unfinished)) { Set-Content -LiteralPath $Unfinished "setup" }
 
 # --- Python 3.11 ---------------------------------------------------------------
 $BasePy = $null
@@ -155,7 +158,7 @@ if (Test-OldName $Root) {
     Invoke-Step "Your settings and notes, under the new name" { Update-OldName $Root $Py }
     if ($script:Failed) {
         Write-Host "Nothing was lost. Fix this first, then run setup again." -ForegroundColor Red
-        exit $(if ($script:InUse) { 3 } else { 1 })   # the installer explains a 3
+        exit $script:Code   # the installer explains 2 (a setting needs a correction) and 3 (something is in use)
     }
 }
 
@@ -257,6 +260,7 @@ if ($script:Failed.Count) {
     exit 1
 }
 foreach ($s in $script:Skipped) { Write-Host "Skipped (optional). $s" -ForegroundColor Yellow }
+foreach ($s in $script:Notes) { Write-Host "Note. $s" -ForegroundColor Yellow }   # the installer shows both
 Write-Host "All done! Double-click 'Ivaren' on your Desktop, then say 'Hey Ivaren' or type in the chat." -ForegroundColor Green
 Write-Host "To connect ChatGPT or Claude, or switch between them: the Connections panel in Ivaren's window."
 Write-Host "If Ivaren can't hear you: Windows Settings > Privacy & security > Microphone > allow desktop apps."

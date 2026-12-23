@@ -30,20 +30,33 @@ function Get-OtherCopy([string]$Root) {
 }
 
 function Test-OldName([string]$Root) {
-    $folders = "$env:APPDATA\Jarvis", "$env:USERPROFILE\.jarvis", "$env:USERPROFILE\JarvisWorkspace", "$env:USERPROFILE\JarvisVault",
-        "$env:LOCALAPPDATA\Programs\Jarvis", "$Root\.move-unfinished"
-    (@($folders | Where-Object { Test-Path -LiteralPath $_ }).Count -gt 0) -or
+    # Other programs are called Jarvis too, so look for what this one made. ivaren.old_name then looks more closely.
+    $places = "$env:APPDATA\Jarvis\config.toml", "$env:USERPROFILE\.jarvis\codex", "$env:USERPROFILE\JarvisWorkspace",
+        "$env:USERPROFILE\JarvisVault", $Unfinished
+    $left = "$env:LOCALAPPDATA\Programs\Jarvis"   # its uninstaller leaves the chats and logs
+    (@($places | Where-Object { Test-Path -LiteralPath $_ }).Count -gt 0) -or
+        ((Test-Path -LiteralPath $left) -and -not @(Get-ChildItem -LiteralPath $left -Force | Where-Object Name -notin "data", "logs").Count) -or
         [bool]@(Get-Item "$([Management.Automation.WildcardPattern]::Escape($Root))\.venv\Lib\site-packages\jarvis-*.dist-info" -ErrorAction SilentlyContinue).Count -or
         [bool][Environment]::GetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", "User") -or [bool]@(Get-OldTask $Root).Count
 }
 
+# While this file exists, the app doesn't start: it would have no notes, and no list of private folders.
+$Unfinished = "$env:APPDATA\Ivaren.unfinished"
+
 function Update-OldName([string]$Root, [string]$Py) {
-    if ($other = Get-OtherCopy $Root) {
-        $script:Skipped += "You also have an older version in $other. It keeps its settings and notes, so this one starts " +
-            "with its own. Add your private folders again (see the README)."
+    $other = Get-OtherCopy $Root
+    $moves = Test-Path -LiteralPath "$env:APPDATA\Jarvis\config.toml"
+    $options = @(if ($other) { "--other-copy" })
+    & $Py -m ivaren.old_name @options   # settings, sign-in, files and notes
+    if ($LASTEXITCODE) { $script:Code = $LASTEXITCODE; throw "see the message above" }
+    if ($other) {
+        $script:Notes += "You also have an older version in $other. It keeps your settings and notes, and this one starts with its own. " +
+            "Your private folders stay private in both. To bring everything here, delete that folder and run setup again."
     } else {
-        & $Py -m ivaren.old_name   # settings, sign-in, files and notes
-        if ($LASTEXITCODE) { $script:InUse = $LASTEXITCODE -eq 3; throw "see the message above" }
+        if ($moves) {
+            $script:Notes += "Do you have an older copy in another folder too? Update it before you use it again: " +
+                "your settings and the list of private folders are now here."
+        }
         $key = [Environment]::GetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", "User")
         if ($key) {
             if (-not [Environment]::GetEnvironmentVariable("IVAREN_ANTHROPIC_API_KEY", "User")) {
@@ -62,7 +75,8 @@ function Update-OldName([string]$Root, [string]$Py) {
     foreach ($task in @(Get-OldTask $Root)) {
         $script = if ($task.TaskName -eq "Jarvis") { "install-startup.ps1" } else { "install-nightly.ps1" }
         & powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\scripts\$script"
-        if ($LASTEXITCODE) { throw "the task '$($task.TaskName)' could not be replaced" }
-        $task | Unregister-ScheduledTask -Confirm:$false
+        if ($LASTEXITCODE) { $script:Skipped += "The task '$($task.TaskName)' was not replaced: another copy already has one." }
+        $task | Unregister-ScheduledTask -Confirm:$false   # what it started is gone
+        $global:LASTEXITCODE = 0
     }
 }

@@ -197,17 +197,18 @@ def _merge(base: dict, over: dict) -> dict:
 
 def _read_toml(path: Path) -> dict:
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomllib.loads(path.read_text(encoding="utf-8-sig"))   # Notepad can add a BOM
     except (OSError, tomllib.TOMLDecodeError) as e:
         raise ConfigError(f"Cannot read {path}: {e}") from e
 
 
-def load_config(path: Path | None = None, user: bool = True) -> Config:
-    """Shipped defaults (config.toml), with the user's own file layered on top unless user=False."""
+def load_config(path: Path | None = None, user: bool | Path = True) -> Config:
+    """Shipped defaults (config.toml), with the user's own file (or the given one) layered on top unless user=False."""
     path = Path(path or DEFAULT_CONFIG)
     raw = _read_toml(path)
-    if user and user_config_path().is_file():
-        raw = _merge(raw, _read_toml(user_config_path()))
+    own = user_config_path() if user is True else user
+    if own and own.is_file():
+        raw = _merge(raw, _read_toml(own))
     root = PROJECT_ROOT if path.resolve().parent == PROJECT_ROOT else path.resolve().parent
 
     c = raw.get("claude", {})

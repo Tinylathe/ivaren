@@ -28,8 +28,9 @@ function Get-IvarenTask([string]$Root) {
 
 function Remove-IvarenShortcut([string[]]$Root, [string]$Name = "Ivaren") {
     # The Desktop shortcut, but only if it opens the copy in this folder.
-    $link = Get-DesktopLink $Name
-    if ($link -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory -in $Root) { Remove-Item -LiteralPath $link }
+    if (-not ($link = Get-DesktopLink $Name)) { return }
+    $opens = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+    if ($opens.WorkingDirectory -in $Root -and $opens.Arguments -match '^-m (ivaren|jarvis)\b') { Remove-Item -LiteralPath $link }
 }
 
 function Get-DesktopLink([string]$Name) {

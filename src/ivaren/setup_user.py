@@ -66,7 +66,7 @@ def _comment(line: str) -> str:
 def save_settings(path: Path, changes: dict[str, dict]) -> None:
     """Change only these settings ({section: {key: value}}); the others, and the user's comments, stay as they are."""
     try:
-        before = path.read_text(encoding="utf-8")
+        before = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         before = "# Your own Ivaren settings (layered over the shipped config.toml). Not part of the app's files.\n"
     wanted = tomllib.loads(before)

@@ -1,7 +1,7 @@
 # Closes the Ivaren that runs from this folder (before an update or when uninstalling). Other programs are not touched.
 $Root = Split-Path $PSScriptRoot -Parent
 $venv = (Join-Path $Root ".venv") + "\"
-$all = @(Get-CimInstance Win32_Process)
+$all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
 $mine = @($all | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($venv, [StringComparison]::OrdinalIgnoreCase) })
 # .venv\Scripts\pythonw.exe only starts the real Python, which lives elsewhere: follow it there. Only that one:
 # a program you opened by asking Ivaren is also its child, and it must stay open.

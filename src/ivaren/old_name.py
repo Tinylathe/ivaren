@@ -2,7 +2,9 @@
 settings, sign-in, files and notes get the new name. The text of a note is never changed, and no file is ever replaced.
 It can run again at any time: it continues where it stopped.
 
-    python -m ivaren.old_name        0 = done, 2 = a setting needs your help, 3 = a folder is in use
+    python -m ivaren.old_name [--other-copy]     0 = done, 2 = a setting needs your help, 3 = something is in use
+
+--other-copy: an older version in another folder still uses the old settings. They stay; only the private list is copied.
 """
 from __future__ import annotations
 
@@ -16,7 +18,9 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-UNFINISHED = ROOT / ".move-unfinished"   # exists while the folders are being moved: the app doesn't start then
+APPDATA = Path(os.environ.get("APPDATA") or Path.home())
+UNFINISHED = APPDATA / "Ivaren.unfinished"   # while this file exists, the app doesn't start (setup.ps1 makes it too)
+UNFINISHED_TEXT = "The update of Ivaren didn't finish. Run setup again: it says what is missing. Nothing was lost."
 KEY_VAR = "JARVIS_ANTHROPIC_API_KEY"
 WORKSPACE = "JarvisWorkspace"
 PRIVATE = (".jarvis", r"AppData\Roaming\Jarvis")   # stay off limits to the AI, in case a copy is left somewhere
@@ -68,17 +72,24 @@ def _merge_about_me(old: Path, new: Path) -> None:
 
 
 # --- settings ------------------------------------------------------------------
-def _toml(value, table: str = "") -> str:
-    if isinstance(value, dict):
-        name = lambda k: k if re.fullmatch(r"[\w-]+", k, re.A) else json.dumps(k, ensure_ascii=False)  # noqa: E731
-        lines = [f"{name(k)} = {_toml(v)}" for k, v in value.items() if not isinstance(v, dict)]
-        for k, v in value.items():
-            if isinstance(v, dict):
-                lines += ["", f"[{table}{name(k)}]", _toml(v, f"{table}{name(k)}.")]
-        return "\n".join(lines)
-    if isinstance(value, list):
-        return "[" + ", ".join(_toml(v) for v in value) + "]"
-    return json.dumps(value, ensure_ascii=False) if isinstance(value, (str, bool)) else str(value)
+def _value(v) -> str:
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{_key(k)} = {_value(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, list):
+        return "[" + ", ".join(map(_value, v)) + "]"
+    return json.dumps(v, ensure_ascii=False) if isinstance(v, (str, bool)) else str(v)
+
+
+def _key(name: str) -> str:
+    return name if re.fullmatch(r"[\w-]+", name, re.A) else json.dumps(name, ensure_ascii=False)
+
+
+def _toml(data: dict, table: str = "") -> str:
+    lines = [f"{_key(k)} = {_value(v)}" for k, v in data.items() if not isinstance(v, dict)]
+    for k, v in data.items():
+        if isinstance(v, dict):
+            lines += ["", f"[{table}{_key(k)}]", _toml(v, f"{table}{_key(k)}.")]
+    return "\n".join(lines)
 
 
 def _both(older: dict, newer: dict, section: str = "") -> dict:
@@ -94,48 +105,79 @@ def _both(older: dict, newer: dict, section: str = "") -> dict:
 
 
 def _save(path: Path, text: str, wanted: dict) -> None:
+    """Save the settings, and keep a copy of the ones from before."""
     try:
         ok = tomllib.loads(text) == wanted
     except tomllib.TOMLDecodeError:
         ok = False
-    if not ok:   # never save settings that are broken or say something else
-        raise ValueError(f"{path} is written in an unusual way")
+    if not ok:   # an unusual layout: write them anew
+        text = "# Your own Ivaren settings\n" + _toml(wanted) + "\n"
+    if path.is_file() and tomllib.loads(path.read_text(encoding="utf-8-sig")) != wanted:
+        shutil.copy2(path, _free(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
-    temp.write_text(text, encoding="utf-8")
+    with temp.open("w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())   # a power cut must not leave an empty file
     os.replace(temp, path)
+
+
+def _new_name(text: str) -> str:
+    return re.sub("jarvis", lambda m: "Ivaren" if m[0][0].isupper() else "ivaren", text, flags=re.I)
 
 
 def _with_new_names(text: str, moved: list[tuple[Path, Path]]) -> tuple[str, dict]:
     """The settings, where every path into a moved folder leads to its new place. Comments and layout stay."""
     home, found = Path.home(), {}
 
-    def change(value, where: tuple[str, ...]):
-        if isinstance(value, dict):
-            return {k: change(v, (*where, k)) for k, v in value.items()}
-        if isinstance(value, list):
-            return [change(v, where) for v in value]
-        if not isinstance(value, str):
-            return value
-        after = value
-        if where == ("wake", "model") and value.startswith("hey_jarvis"):
-            after = "hey_ivaren"
-        elif where == ("stt", "prompt"):
-            after = re.sub("jarvis", "Ivaren", value, flags=re.I)
-        elif where[0] != "claude":
-            path = Path(os.path.expandvars(os.path.expanduser(value)))
-            for old, new in moved:
-                if path.is_absolute() and path.is_relative_to(old):
-                    path = new / path.relative_to(old)
-                    after = "~/" + path.relative_to(home).as_posix() if value.startswith("~") else str(path)
-                    break
-        if after != value:
-            found[value] = after
-        return after
+    def written(path: Path, like: str) -> str:
+        return "~/" + path.relative_to(home).as_posix() if like.startswith("~") and path.is_relative_to(home) else str(path)
 
-    wanted = change(tomllib.loads(text), ())
+    def change(value: str, where: tuple[str, ...]) -> list[str]:
+        """The new text, and for a private file or word: what has to be private too."""
+        if where in (("protect", "keywords"), ("nightly", "exclude_dirs")):
+            return [value, _new_name(value)]
+        if where == ("wake", "model") and value.startswith("hey_jarvis"):
+            return ["hey_ivaren"]
+        if where == ("stt", "prompt"):
+            return [_new_name(value)]
+        path = Path(os.path.expandvars(os.path.expanduser(value)))
+        if where[0] == "claude" or not path.is_absolute():
+            return [value]
+        for old, new in moved:
+            if path.is_relative_to(old):
+                path = new / path.relative_to(old)
+                value = written(path, value)
+                break
+        older = []   # both folders had this file, so the older one lies beside it
+        for part in (path, *path.parents) if where in (("protect", "paths"), ("nightly", "exclude_paths")) else ():
+            if part.parent.is_dir() and any(part.parent.is_relative_to(new) for _, new in moved):
+                start = f"{part.stem} {BEFORE}".lower()
+                older += [f / path.relative_to(part) for f in sorted(part.parent.iterdir()) if f.name.lower().startswith(start)]
+        return [value, *(written(f, value) for f in older if f.exists())]
+
+    def walk(value, where: tuple[str, ...]):
+        if isinstance(value, dict):
+            return {k: walk(v, (*where, k)) for k, v in value.items()}
+        if isinstance(value, list):
+            out = []
+            for v in value:
+                new = change(v, where) if isinstance(v, str) else [walk(v, where)]
+                new = new[:1] + [x for x in new[1:] if x not in out and x not in value and x != new[0]]
+                found.update({v: new} if isinstance(v, str) and new != [v] else {})
+                out += new
+            return out
+        if isinstance(value, str) and (new := change(value, where)[0]) != value:
+            found[value] = [new]
+            return new
+        return value
+
+    wanted = walk(tomllib.loads(text), ())
+    text = text.replace("# Your own Jarvis settings", "# Your own Ivaren settings")
     for before, after in found.items():
-        for written in (json.dumps(before, ensure_ascii=False), f"'{before}'"):
-            text = text.replace(written, json.dumps(after, ensure_ascii=False))
+        for literal in (json.dumps(before, ensure_ascii=False), f"'{before}'"):
+            text = text.replace(literal, ", ".join(json.dumps(x, ensure_ascii=False) for x in after))
     return text, wanted
 
 
@@ -146,113 +188,167 @@ def _obsidian_is_open() -> bool:
 
 
 def _in_obsidian(settings: Path, folder: Path) -> tuple[dict, list[dict]]:
-    """Obsidian's list of folders, and the entries in it for this one."""
+    """Obsidian's list of folders, and the entries in it for this one or a folder in it."""
     try:
         data = json.loads(settings.read_text(encoding="utf-8"))
-        return data, [v for v in data["vaults"].values() if os.path.normcase(v["path"].rstrip("\\/")) == os.path.normcase(str(folder))]
+        return data, [v for v in data["vaults"].values() if Path(v["path"]).is_relative_to(folder)]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}, []  # no Obsidian, or a list we don't understand
 
 
 def _tell_obsidian(settings: Path, old: Path, new: Path) -> None:
-    """Change this one address in its list, and keep a copy of the list from before."""
+    """Change only these addresses in its list, and keep a copy of the list from before."""
     data, mine = _in_obsidian(settings, old)
     if not mine:
         return
     try:
         for vault in mine:
-            vault["path"] = str(new)
+            vault["path"] = str(new / Path(vault["path"]).relative_to(old))
         shutil.copy2(settings, settings.with_name(settings.name + ".before-ivaren"))
         temp = settings.with_name(settings.name + ".ivaren-new")
         temp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         os.replace(temp, settings)
     except OSError as e:
-        print(f"  Obsidian doesn't know the new folder yet ({e}). In Obsidian, choose 'Open folder as vault': {new}")
+        print(f"  Obsidian doesn't know the new folder yet ({e}). In Obsidian, choose 'Open folder as vault': {mine[0]['path']}")
 
 
 # --- all of it -----------------------------------------------------------------
-def main() -> int:
-    from ivaren.config import load_config, user_config_path   # here: the app imports this file for the names above
+def _move_notes_or_files(name: str, old: Path, new: Path, config: Path, obsidian: Path) -> None:
+    """The folders with the usual names. Another folder that the user chose stays where it is."""
+    from ivaren.config import load_config
     from ivaren.setup_user import save_settings
-    home, appdata = Path.home(), Path(os.environ.get("APPDATA") or Path.home())
+    paths = load_config().paths
+    if not old.is_dir() or not any(p == new or p.is_relative_to(old) for p in (paths.workspace, paths.vault)):
+        return
+    fresh = not os.path.lexists(new)
+    link = not fresh and (_is_link(old) or _is_link(new))   # the files are really somewhere else: never move those
+    try:
+        if link:
+            raise OSError(f"it or {new.name} is a link to another folder")
+        if _in_obsidian(obsidian, old)[1] and _obsidian_is_open():
+            raise OSError("it is open in Obsidian")
+        if name == "vault" and not fresh:
+            _merge_about_me(old, new)
+        _move(old, new)
+        print(f"  {old} is now {new}")
+    except OSError as e:
+        if not link and (not fresh or new.exists()):
+            raise
+        if getattr(paths, name) == new:   # keep working with the folder as it is
+            keep = {"paths": {name: str(old)}}
+            try:
+                save_settings(config, keep)
+            except ValueError:   # an unusual layout: write them anew
+                _save(config, "", _both(tomllib.loads(config.read_text(encoding="utf-8-sig")), keep))
+        print(f"  {old} keeps its name: {e}." + ("" if link else " To change it, close what uses it and run setup again."))
+
+
+def _is_ours(text: str, defaults: Path) -> bool:
+    if "# Your own Jarvis settings" in text:   # setup wrote this
+        return True
+    try:
+        names = set(tomllib.loads(text))
+    except tomllib.TOMLDecodeError:
+        return False
+    return bool(names) and names <= set(tomllib.loads(defaults.read_text(encoding="utf-8")))
+
+
+def _run(other_copy: bool) -> int:
+    from ivaren.config import DEFAULT_CONFIG, load_config, user_config_path   # here: the app imports this file for the names above
+    home, config, obsidian = Path.home(), user_config_path(), APPDATA / "obsidian" / "obsidian.json"
     programs = Path(os.environ.get("LOCALAPPDATA") or home) / "Programs"
-    config, obsidian = user_config_path(), appdata / "obsidian" / "obsidian.json"
-    settings, sign_in = (appdata / "Jarvis", config.parent), (home / ".jarvis", home / ".ivaren")
-    notes, app = (home / "JarvisVault", home / "IvarenVault"), (programs / "Jarvis", programs / "Ivaren")
-    known = [settings, sign_in, (home / WORKSPACE, home / "IvarenWorkspace"), notes, app]
+    settings, sign_in = (APPDATA / "Jarvis", config.parent), (home / ".jarvis" / "codex", home / ".ivaren" / "codex")
+    work, notes, app = (home / WORKSPACE, home / "IvarenWorkspace"), (home / "JarvisVault", home / "IvarenVault"), (programs / "Jarvis", programs / "Ivaren")
+    known = [settings, sign_in, (home / ".jarvis", home / ".ivaren"), work, notes, app]
 
     def moved() -> list[tuple[Path, Path]]:
         return [(old, new) for old, new in known if new.is_dir() and not old.is_dir()]
 
-    if not UNFINISHED.exists() and not any(old.is_dir() for old, _ in known):
+    # Other programs are called Jarvis too: take only what this app made.
+    before = settings[0] / "config.toml"
+    folders = any(old.is_dir() for old, _ in (sign_in, work, notes))
+    ours = before.is_file() and (folders or _is_ours(before.read_text(encoding="utf-8-sig", errors="replace"), DEFAULT_CONFIG))
+    left = ROOT == app[1] and app[0].is_dir() and {x.name for x in app[0].iterdir()} <= {"data", "logs"}   # by its uninstaller
+    started = UNFINISHED.exists() and UNFINISHED.read_text(encoding="utf-8", errors="replace").startswith("moving")
+    if not (ours or folders or left or started):
+        UNFINISHED.unlink(missing_ok=True)
         return 0
-    try:   # first make sure that the settings can be read and changed: until then, nothing is moved
-        texts = [f.read_text(encoding="utf-8-sig") for f in (settings[0] / "config.toml", config) if f.is_file()]
-        for text in texts:
-            changed, wanted = _with_new_names(text, known)
-            if tomllib.loads(changed) != wanted:
-                raise ValueError("a folder in it is written in an unusual way: put it between \"quotes\" on one line")
-    except (OSError, ValueError) as e:   # a TOML mistake is a ValueError
-        print(f"  Your settings (config.toml in {settings[0]} or {settings[1]}) can't be used: {e}\n"
-              "  Correct that line, then run setup again. Nothing was moved.")
-        return 2
 
-    UNFINISHED.write_text("Setup is still moving your settings and notes. Run it again.\n", encoding="utf-8")
-    try:
-        if len(texts) == 2:
-            both = _both(*map(tomllib.loads, texts))
-            _save(config, "# Your own Ivaren settings\n" + _toml(both) + "\n", both)
-        for old, new in (settings, sign_in):
-            if old.is_dir():
-                _move(old, new)
-                print(f"  {old} is now {new}")
+    if not started:
+        UNFINISHED.parent.mkdir(parents=True, exist_ok=True)
+        UNFINISHED.write_text("setup\n", encoding="utf-8")
+    texts = []
+    for file in ([before] if ours else []) + ([config] if config.is_file() else []):
+        try:   # can the app use these settings? Until then, nothing is moved
+            load_config(user=file)
+        except Exception as e:   # a wrong word or number can fail in many ways
+            if isinstance(e, OSError) or isinstance(e.__cause__, OSError):
+                raise
+            print(f"  Your settings file can't be used: {file}. {str(e).removeprefix(f'Cannot read {file}: ')}\n"
+                  "  Correct that line, then run setup again. Nothing was moved.")
+            return 2
+        texts.append(tomllib.loads(file.read_text(encoding="utf-8-sig")))
 
-        for name in ("workspace", "vault"):   # the folders with the usual names; another folder that you chose stays
-            old, new = known[2] if name == "workspace" else notes
-            paths = load_config().paths
-            if not old.is_dir() or not any(p == new or p.is_relative_to(old) for p in (paths.workspace, paths.vault)):
-                continue
-            fresh = not new.exists()
-            try:
-                if name == "vault" and _in_obsidian(obsidian, old)[1] and _obsidian_is_open():
-                    raise OSError("it is open in Obsidian")
-                if name == "vault" and not fresh:
-                    _merge_about_me(old, new)
-                _move(old, new)
-                print(f"  {old} is now {new}")
-            except OSError as e:
-                if not fresh or new.exists():
-                    raise
-                if getattr(paths, name) == new:   # keep working with the folder as it is
-                    save_settings(config, {"paths": {name: str(old)}})
-                print(f"  {old} keeps its name ({e}). To change it, close what uses it and run setup again.")
+    if other_copy and not started:
+        if ours:
+            mine = texts[1] if len(texts) == 2 else {}
+            private = {"protect": texts[0].get("protect", {}),
+                       "nightly": {k: v for k, v in texts[0].get("nightly", {}).items() if k.startswith("exclude_")}}
+            both = _both({k: v for k, v in private.items() if v}, mine)
+            if both != mine:
+                _save(config, "", both)
+        UNFINISHED.unlink()
+        return 0
 
-        if ROOT == app[1] and app[0].is_dir() and not any((app[0] / x).exists() for x in (".git", "src", "setup.ps1")):
-            for part in ("data", "logs"):   # what the uninstaller of the old version left
-                if (app[0] / part).is_dir():
-                    _move(app[0] / part, app[1] / part)
-            if not any(app[0].iterdir()):
-                app[0].rmdir()
+    UNFINISHED.write_text("moving\n", encoding="utf-8")
+    if len(texts) == 2:
+        _save(config, "", _both(*texts))
+    if ours:
+        settings[1].mkdir(parents=True, exist_ok=True)
+        for file in sorted(settings[0].iterdir()):   # not glob: that hides a folder it can't read
+            if file.name.startswith("config"):
+                os.rename(file, _free(settings[1] / file.name))
+        print(f"  Your settings are now in {settings[1]}")
+    if sign_in[0].is_dir():
+        _move(*sign_in)
+    for old in (settings[0], sign_in[0].parent):
+        if old.is_dir() and not any(old.iterdir()):
+            old.rmdir()
+    for name, pair in (("workspace", work), ("vault", notes)):
+        _move_notes_or_files(name, *pair, config, obsidian)
+    if left:
+        for part in app[0].iterdir():
+            _move(part, app[1] / part.name)
+        app[0].rmdir()
 
-        if config.is_file():
-            before = config.read_text(encoding="utf-8-sig")
-            after, wanted = _with_new_names(before, moved())
-            if after != before:
-                _save(config, after, wanted)
-    except (OSError, ValueError) as e:
-        print(f"  {e}\n  Close Obsidian and the programs that use this folder, then run setup again. Nothing was lost.")
-        return 3
-
-    if notes in moved():
-        _tell_obsidian(obsidian, *notes)
-    for log in load_config().paths.logs.glob("jarvis.log*"):
+    if config.is_file():
+        text = config.read_text(encoding="utf-8-sig")
+        after, wanted = _with_new_names(text, moved())
+        if after != text or wanted != tomllib.loads(text):
+            _save(config, after, wanted)
+    paths = load_config().paths
+    for pair in moved():
+        _tell_obsidian(obsidian, *pair)
+    for log in paths.logs.glob("jarvis.log*"):
         try:
             os.rename(log, _free(log.with_name(log.name.replace("jarvis", "before-0.4.0"))))
         except OSError:
             pass   # only a name
+    for folder in notes:
+        if folder != paths.vault and folder.is_dir() and any(folder.rglob("*.md")):
+            print(f"  There are also notes in {folder}. Ivaren uses {paths.vault}.")
     UNFINISHED.unlink()
     return 0
 
 
+def main(other_copy: bool = False) -> int:
+    from ivaren.config import ConfigError
+    try:
+        return _run(other_copy)
+    except (OSError, ConfigError) as e:
+        print(f"  {e}\n  Close Obsidian and the programs that use this, then run setup again. Nothing was lost.")
+        return 3
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("--other-copy" in sys.argv))

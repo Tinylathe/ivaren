@@ -341,13 +341,12 @@ def main() -> None:
     make_dpi_aware()  # before any window exists: screenshots, rects and clicks all in physical pixels
     from ivaren.claude.no_console import hide_child_consoles
     hide_child_consoles()  # no empty "claude" console windows under pythonw
-    from ivaren.old_name import UNFINISHED
+    from ivaren.old_name import UNFINISHED, UNFINISHED_TEXT
     if UNFINISHED.exists():   # starting now would use empty settings: no private folders, no notes
-        msg = "The update of Ivaren didn't finish. Close Obsidian and run setup again. Nothing was lost."
-        print(msg, flush=True)
+        print(UNFINISHED_TEXT, flush=True)
         if args.show and sys.platform == "win32":
             import ctypes
-            ctypes.windll.user32.MessageBoxW(None, msg, "Ivaren", 0x30)
+            ctypes.windll.user32.MessageBoxW(None, UNFINISHED_TEXT, "Ivaren", 0x30)
         sys.exit(1)
     from ivaren.claude.auth import scrub_env
     removed = scrub_env(os.environ)  # never bill the API, even if a key is set
