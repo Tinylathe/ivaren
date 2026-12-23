@@ -26,6 +26,7 @@ WORKSPACE = "JarvisWorkspace"
 PRIVATE = (".jarvis", r"AppData\Roaming\Jarvis")   # stay off limits to the AI, in case a copy is left somewhere
 MARKERS = (".jarvis", r"roaming\jarvis")
 BEFORE = "(before 0.4.0)"
+TUNED = ("threshold", "speaking_threshold", "candidate_threshold")   # [wake] numbers that fit one wake word only
 
 
 # --- folders -------------------------------------------------------------------
@@ -129,6 +130,21 @@ def _save(path: Path, text: str, wanted: dict) -> None:
         f.flush()
         os.fsync(f.fileno())   # a power cut must not leave an empty file
     os.replace(temp, path)
+
+
+def _drop_old_sensitivity(file: Path, older: dict, newer: dict) -> None:
+    """Numbers set for the old wake word say nothing about the new one, so they are taken out of the old settings (a
+    copy of the file is kept). For a wake word of the user's own that stays in use, they stay."""
+    wake = older.get("wake", {})
+    mine = str(wake.get("model", "hey_jarvis"))   # not written down: the wake word the old version came with
+    kept = mine == newer.get("wake", {}).get("model", mine) and not mine.startswith("hey_jarvis")
+    if kept or not any(k in wake for k in TUNED):
+        return
+    for k in TUNED:
+        wake.pop(k, None)
+    line = rf"(?m)^[ \t]*(?:wake\.)?(?:{'|'.join(TUNED)})[ \t]*=.*\n?"
+    _save(file, re.sub(line, "", file.read_text(encoding="utf-8-sig")), older)
+    print("  Ivaren has a new wake word, so your old sensitivity settings for it were left out. A copy of your old settings is kept.")
 
 
 def _new_name(text: str) -> str:
@@ -311,6 +327,8 @@ def _run(other_copy: bool) -> int:
         return 0
 
     UNFINISHED.write_text("moving\n", encoding="utf-8")
+    if ours:   # before anything is renamed, so that a move that stops halfway can't bring the old numbers along
+        _drop_old_sensitivity(before, texts[0], texts[1] if len(texts) == 2 else {})
     if len(texts) == 2:
         _save(config, "", _both(*texts))
     if ours:

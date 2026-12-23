@@ -44,7 +44,8 @@ Ivaren source ZIP. It has no independent checksum or signature. Voice models are
 
 **To update**, do the same again: your settings, sign-in and memory stay. The app got a new name and a new wake word in
 version 0.4.0. If you have an older version, close Obsidian first. The update then gives your app folder, settings,
-shortcut and notes folder the new name, also in Obsidian. The text of your notes doesn't change.
+shortcut and notes folder the new name, also in Obsidian. The text of your notes doesn't change. Sensitivity settings
+you made for the old wake word don't carry over.
 If you also have an older copy in another folder, for example from git, update it too before you use it again: both
 share their settings and list of private folders, and those move.
 

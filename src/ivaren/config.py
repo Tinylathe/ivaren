@@ -29,8 +29,8 @@ class AudioCfg:
 @dataclass(frozen=True)
 class WakeCfg:
     model: str = "hey_ivaren"
-    threshold: float = 0.5
-    speaking_threshold: float = 0.75
+    threshold: float = 0.85
+    speaking_threshold: float = 0.9
     candidate_threshold: float = 0.25
     refractory_seconds: float = 1.5
 
@@ -208,7 +208,11 @@ def load_config(path: Path | None = None, user: bool | Path = True) -> Config:
     raw = _read_toml(path)
     own = user_config_path() if user is True else user
     if own and own.is_file():
-        raw = _merge(raw, _read_toml(own))
+        mine = _read_toml(own)
+        wake = mine.get("wake")
+        if isinstance(wake, dict) and wake.get("model", WakeCfg.model) != WakeCfg.model:   # our numbers fit our model only
+            raw = _merge(raw, {"wake": {"threshold": 0.5, "speaking_threshold": 0.75}})
+        raw = _merge(raw, mine)
     root = PROJECT_ROOT if path.resolve().parent == PROJECT_ROOT else path.resolve().parent
 
     c = raw.get("claude", {})

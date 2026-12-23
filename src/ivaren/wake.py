@@ -21,7 +21,7 @@ def own_model(name: str) -> Path | None:
 
 
 class WakeDetector:
-    def __init__(self, threshold: float = 0.5, speaking_threshold: float = 0.75,
+    def __init__(self, threshold: float = 0.85, speaking_threshold: float = 0.9,
                  candidate_threshold: float = 0.25, refractory_seconds: float = 1.5,
                  model_name: str = "hey_ivaren", model=None) -> None:
         if model is None:
