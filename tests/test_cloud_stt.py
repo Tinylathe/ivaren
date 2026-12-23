@@ -76,7 +76,7 @@ def test_config_defaults_to_local_and_key_not_in_config():
 
 
 def test_prompt_is_not_the_bare_wake_phrase():
-    # Whisper drops speech that repeats the prompt verbatim: "Hey Ivaren." as prompt erased "Hey Ivaren" (live check)
+    # Whisper drops speech that repeats the prompt verbatim: with only the wake phrase as prompt, it erased that phrase (live check)
     for p in (load_config().stt.prompt, SttCfg().prompt):
         assert p.strip().rstrip(".").lower() != "hey ivaren" and "ivaren" in p.lower()
 
