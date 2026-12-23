@@ -122,10 +122,10 @@ jobs:
               if ($out -notmatch "The update of Ivaren didn't finish" -or (Test-Path "$env:USERPROFILE\IvarenVault")) { throw "${Name}: the app must not start yet: $out" }
           }
           Add-Content $config "oops ="   # a typing mistake
-          Update-Fails "mistake" "Your settings file can't be used"
+          Update-Fails "mistake" "Open that file with Notepad and correct the line"   # what the installer says
           [IO.File]::WriteAllText($config, $good)
           $hold = [IO.File]::Open($signIn, "Open", "Read", "None")   # another program uses it
-          Update-Fails "busy" "Close Obsidian and the programs that use this"
+          Update-Fails "busy" "are in use, so they could not be moved"
           $hold.Close()
           exit 0
       - name: Update it to Ivaren

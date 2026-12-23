@@ -254,13 +254,13 @@ if ($Autostart) {
 }
 
 Write-Host ""
+foreach ($s in $script:Notes) { Write-Host "Note. $s" -ForegroundColor Yellow }   # the installer shows these too
 if ($script:Failed.Count) {
     Write-Host "Setup finished with problems in: $($script:Failed -join ', ')" -ForegroundColor Yellow
     Write-Host "Fix them (see the messages above) and run setup again: it continues where it stopped."
     exit 1
 }
 foreach ($s in $script:Skipped) { Write-Host "Skipped (optional). $s" -ForegroundColor Yellow }
-foreach ($s in $script:Notes) { Write-Host "Note. $s" -ForegroundColor Yellow }   # the installer shows both
 Write-Host "All done! Double-click 'Ivaren' on your Desktop, then say 'Hey Ivaren' or type in the chat." -ForegroundColor Green
 Write-Host "To connect ChatGPT or Claude, or switch between them: the Connections panel in Ivaren's window."
 Write-Host "If Ivaren can't hear you: Windows Settings > Privacy & security > Microphone > allow desktop apps."

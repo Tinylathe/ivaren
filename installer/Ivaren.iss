@@ -152,6 +152,7 @@ begin
 end;
 
 function HasForeignFiles(const Folder: String): Boolean;
+{ Without the chats and logs, which stay when Ivaren is uninstalled. }
 var
   Found: TFindRec;
 begin
@@ -159,7 +160,7 @@ begin
   if FindFirst(Folder + '\*', Found) then
   try
     repeat
-      if (Found.Name <> '.') and (Found.Name <> '..') then
+      if (Found.Name <> '.') and (Found.Name <> '..') and (CompareText(Found.Name, 'data') <> 0) and (CompareText(Found.Name, 'logs') <> 0) then
         Result := True;
     until Result or not FindNext(Found);
   finally
@@ -218,7 +219,7 @@ begin
   StopIvaren(App + '\scripts\stop-ivaren.ps1');
   if not RenameOldCopy(App) then
     Result := 'The folder ' + ExpandConstant('{localappdata}\Programs\Jarvis') + ' is in use, so nothing was changed.' + #13#10#13#10 +
-      'Close the windows that show it, then run IvarenSetup again.';
+      'Close the windows that show it and the programs you opened by voice or chat, or restart the PC. Then run IvarenSetup again.';
 end;
 
 procedure ShowProgress(const S: String; const Error, FirstLine: Boolean);
@@ -232,7 +233,10 @@ begin
   else if Pos('Skipped (optional). ', S) = 1 then
     Skipped := Skipped + #13#10#13#10 + Copy(S, 21, Length(S))
   else if Pos('Note. ', S) = 1 then
-    Notes := Notes + #13#10#13#10 + Copy(S, 7, Length(S))
+  begin
+    if Pos(Copy(S, 7, Length(S)), Notes) = 0 then
+      Notes := Notes + #13#10#13#10 + Copy(S, 7, Length(S));
+  end
   else if Pos('Your settings file', Trim(S)) = 1 then
     Setting := Trim(S)
   else if (Trim(S) <> '') and (Pos('[OK]', S) = 0) and (Length(S) < 200) then
@@ -274,10 +278,11 @@ begin
   WizardForm.ProgressGauge.Style := npbstMarquee;
   repeat
     Skipped := '';
-    Notes := '';
     if not ExecAndLogOutput('powershell.exe', Options, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, SetupCode, @ShowProgress) then
       SetupCode := -1;
   until (SetupCode = 0) or (SuppressibleMsgBox(Problem('try again.'), mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY);
+  if Notes <> '' then
+    SuppressibleMsgBox(Trim(Notes), mbInformation, MB_OK, IDOK);
   WizardForm.ProgressGauge.Style := npbstNormal;
 end;
 
@@ -285,6 +290,17 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
     RunSetup;
+end;
+
+procedure ShowFinishedText(const S: String);
+{ The label doesn't grow by itself, and the box "Open Ivaren now" is right below it. }
+var
+  More: Integer;
+begin
+  WizardForm.FinishedLabel.Caption := S;
+  More := WizardForm.FinishedLabel.AdjustHeight;
+  WizardForm.RunList.Top := WizardForm.RunList.Top + More;
+  WizardForm.RunList.Height := WizardForm.RunList.Height - More;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -296,12 +312,10 @@ begin
   if SetupCode <> 0 then
   begin
     WizardForm.FinishedHeadingLabel.Caption := 'Ivaren is not ready yet';
-    WizardForm.FinishedLabel.Caption := Problem('run IvarenSetup again.') + #13#10#13#10 + 'Details: ' + ExpandConstant('{log}');
-    Exit;
-  end;
-  if Skipped <> '' then
-    Skipped := #13#10#13#10 + 'Optional parts that were skipped:' + Skipped;
-  WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + Skipped + Notes;
+    ShowFinishedText(Problem('run IvarenSetup again.') + #13#10#13#10 + 'Details: ' + ExpandConstant('{log}'));
+  end
+  else if Skipped <> '' then
+    ShowFinishedText(WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'Optional parts that were skipped:' + Skipped);
 end;
 
 function GetCustomSetupExitCode: Integer;

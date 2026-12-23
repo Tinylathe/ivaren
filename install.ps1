@@ -26,7 +26,7 @@
     # An update that was cut short leaves these two. The next one finishes it.
     $interrupted = (Test-Path -LiteralPath "$target\setup.ps1") -and (Test-Path -LiteralPath "$target\.venv\Scripts\pythonw.exe")
     if (Test-Path -LiteralPath "$target\.git") { Write-Host "$target is a git folder. Update it with git, then run setup.ps1."; return }
-    if ((Test-Path -LiteralPath $target) -and (-not (Test-Ivaren $target)) -and (-not $interrupted) -and (Get-ChildItem -LiteralPath $target -Force -ErrorAction Stop)) {
+    if ((Test-Path -LiteralPath $target) -and (-not (Test-Ivaren $target)) -and (-not $interrupted) -and (Get-ChildItem -LiteralPath $target -Force -ErrorAction Stop | Where-Object Name -notin "data", "logs")) {   # the uninstaller leaves those two
         throw "$target contains something that isn't Ivaren, so nothing was changed. Move it away and try again."
     }
     $temp = Join-Path ([IO.Path]::GetTempPath()) "ivaren-install-$([guid]::NewGuid().ToString('N'))"
@@ -41,7 +41,7 @@
         if ($rename) {
             if (Test-Path "$old\scripts\stop-jarvis.ps1") { & powershell -NoProfile -ExecutionPolicy Bypass -File "$old\scripts\stop-jarvis.ps1" }
             try { Move-Item -LiteralPath $old $target }
-            catch { throw "$old is in use, so nothing was changed. Close the windows that show it and try again." }
+            catch { throw "$old is in use, so nothing was changed. Close the windows that show it and the programs you opened by voice or chat, or restart the PC. Then try again." }
         }
         if (Test-Path -LiteralPath "$target\scripts\stop-ivaren.ps1") {
             & powershell -NoProfile -ExecutionPolicy Bypass -File "$target\scripts\stop-ivaren.ps1"

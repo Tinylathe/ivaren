@@ -38,6 +38,14 @@ def _free(p: Path) -> Path:
     return p if not os.path.lexists(p) else next(n for n in names if not os.path.lexists(n))
 
 
+def _remove_empty(folder: Path) -> None:
+    try:
+        folder.rmdir()
+    except PermissionError:   # Windows marks a folder with its own icon as read-only
+        os.chmod(folder, stat.S_IRWXU)
+        folder.rmdir()
+
+
 def _move(old: Path, new: Path) -> None:
     """Rename the folder. If one with the new name exists (the app was opened too early), put the old files into it:
     where both have the same file, the older one is kept beside it."""
@@ -51,7 +59,7 @@ def _move(old: Path, new: Path) -> None:
             _move(child, target)
         else:
             os.rename(child, _free(target))
-    old.rmdir()
+    _remove_empty(old)
 
 
 def _merge_about_me(old: Path, new: Path) -> None:
@@ -142,9 +150,9 @@ def _with_new_names(text: str, moved: list[tuple[Path, Path]]) -> tuple[str, dic
             return ["hey_ivaren"]
         if where == ("stt", "prompt"):
             return [_new_name(value)]
-        path = Path(os.path.expandvars(os.path.expanduser(value)))
-        if where[0] == "claude" or not path.is_absolute():
+        if where[0] == "claude":
             return [value]
+        path = Path(os.path.normpath(ROOT / os.path.expandvars(os.path.expanduser(value))))   # as config.py reads it
         for old, new in moved:
             if path.is_relative_to(old):
                 path = new / path.relative_to(old)
@@ -152,7 +160,8 @@ def _with_new_names(text: str, moved: list[tuple[Path, Path]]) -> tuple[str, dic
                 break
         older = []   # both folders had this file, so the older one lies beside it
         for part in (path, *path.parents) if where in (("protect", "paths"), ("nightly", "exclude_paths")) else ():
-            if part.parent.is_dir() and any(part.parent.is_relative_to(new) for _, new in moved):
+            # Look only where something was moved: another drive can be locked.
+            if any(part.parent.is_relative_to(new) for _, new in moved) and part.parent.is_dir():
                 start = f"{part.stem} {BEFORE}".lower()
                 older += [f / path.relative_to(part) for f in sorted(part.parent.iterdir()) if f.name.lower().startswith(start)]
         return [value, *(written(f, value) for f in older if f.exists())]
@@ -244,7 +253,8 @@ def _move_notes_or_files(name: str, old: Path, new: Path, config: Path, obsidian
 
 
 def _is_ours(text: str, defaults: Path) -> bool:
-    if "# Your own Jarvis settings" in text:   # setup wrote this
+    """Is this settings file from this app? When in doubt, a list of private folders must not be forgotten."""
+    if "# Your own Jarvis settings" in text or re.search(r"""^\s*(\[?\s*["']?protect|\[\s*nightly)""", text, re.M):
         return True
     try:
         names = set(tomllib.loads(text))
@@ -306,20 +316,20 @@ def _run(other_copy: bool) -> int:
     if ours:
         settings[1].mkdir(parents=True, exist_ok=True)
         for file in sorted(settings[0].iterdir()):   # not glob: that hides a folder it can't read
-            if file.name.startswith("config"):
+            if re.fullmatch(r"config.*\.(toml|tmp)", file.name, re.I):
                 os.rename(file, _free(settings[1] / file.name))
         print(f"  Your settings are now in {settings[1]}")
     if sign_in[0].is_dir():
         _move(*sign_in)
     for old in (settings[0], sign_in[0].parent):
         if old.is_dir() and not any(old.iterdir()):
-            old.rmdir()
+            _remove_empty(old)
     for name, pair in (("workspace", work), ("vault", notes)):
         _move_notes_or_files(name, *pair, config, obsidian)
     if left:
         for part in app[0].iterdir():
             _move(part, app[1] / part.name)
-        app[0].rmdir()
+        _remove_empty(app[0])
 
     if config.is_file():
         text = config.read_text(encoding="utf-8-sig")

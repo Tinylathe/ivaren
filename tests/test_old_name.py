@@ -34,7 +34,7 @@ NEW = [name.replace("Jarvis", "Ivaren").replace("jarvis", "ivaren") for name in 
 def make(home: Path, files: dict[str, str]) -> None:
     for name, text in files.items():
         (home / name).parent.mkdir(parents=True, exist_ok=True)
-        (home / name).write_text(text)
+        (home / name).write_text(text, encoding="utf-8")
 
 
 def left(home: Path) -> list[str]:
@@ -120,9 +120,10 @@ effort = "high"
 
 
 def test_settings_follow_the_folders(home):
-    make(home, {**OLD, "AppData/Jarvis/config.toml": f"""# mine
+    h = home.as_posix()
+    before = f"""# mine
 [paths]
-vault = '{home}/JarvisWorkspace/notes'   # inside
+vault = '{h}/JarvisWorkspace/notes'   # inside
 [protect]
 paths = [
     "~/JarvisWorkspace/Payslips",   # private
@@ -130,35 +131,23 @@ paths = [
     "D:/JarvisVault",
 ]
 [nightly]
-exclude_paths = ["{home}/JarvisWorkspace"]
-[wake]
-model = "hey_jarvis"
-[stt]
-prompt = "Jarvis, Rabat"
-"""})
-    assert old_name.main() == 0
-    text = user_config_path().read_text()
-    assert text.replace("Ivaren", "Jarvis").replace("ivaren", "jarvis").replace('"' + str(home) + "/JarvisWorkspace/notes\"", f"'{home}/JarvisWorkspace/notes'") == \
-        f"""# mine
-[paths]
-vault = '{home}/JarvisWorkspace/notes'   # inside
-[protect]
-paths = [
-    "~/JarvisWorkspace/Payslips",   # private
-    "~/JarvisWorkspaces",
-    "D:/JarvisVault",
-]
-[nightly]
-exclude_paths = ["{home}/JarvisWorkspace"]
+exclude_paths = ["{h}/JarvisWorkspace"]
 [wake]
 model = "hey_jarvis"
 [stt]
 prompt = "Jarvis, Rabat"
 """
+    make(home, {**OLD, "AppData/Jarvis/config.toml": before})
+    assert old_name.main() == 0
+    for old, new in ((f"'{h}/JarvisWorkspace/notes'", json.dumps(str(home / "IvarenWorkspace/notes"))),
+                     (f'"{h}/JarvisWorkspace"', json.dumps(str(home / "IvarenWorkspace"))),
+                     ("~/JarvisWorkspace/", "~/IvarenWorkspace/"), ("hey_jarvis", "hey_ivaren"), ("Jarvis, ", "Ivaren, ")):
+        assert before.count(old) == 1
+        before = before.replace(old, new)
+    assert user_config_path().read_text(encoding="utf-8") == before   # comments and layout stay
     cfg = load_config()
     assert cfg.paths.vault == home / "IvarenWorkspace/notes" and cfg.nightly.exclude_paths == (home / "IvarenWorkspace",)
     assert cfg.protect.paths[:2] == (home / "IvarenWorkspace/Payslips", home / "JarvisWorkspaces")
-    assert (cfg.wake.model, cfg.stt.prompt) == ("hey_ivaren", "Ivaren, Rabat")
 
 
 @pytest.mark.parametrize("text", ["oops = ", '[protect]\npaths = ["C:\\Users\\me"]\n', 'followup_seconds = "soon"\n',
@@ -176,7 +165,6 @@ def test_settings_that_need_help_stop_before_anything_moves(home, text, capsys):
                                   '\ufeff[protect]\npaths = ["~/JarvisVault/x"]\n', 'protect.paths = ["~/JarvisVault/./x"]\nstt.prompt = "~/JarvisVault/./x"\n'])
 def test_any_layout_works_and_the_old_settings_are_kept(home, text):
     make(home, {**OLD, "AppData/Jarvis/config.toml": text})
-    (home / "AppData/Jarvis/config.toml").write_text(text, encoding="utf-8")
     assert old_name.main() == 0
     assert load_config().protect.paths == (home / "IvarenVault/x",)
     assert (home / "AppData/Ivaren/config (before 0.4.0).toml").read_text(encoding="utf-8") == text
@@ -214,20 +202,61 @@ def test_a_linked_folder_is_not_emptied(home, capsys):
 
 
 def test_another_program_with_the_old_name_is_left_alone(home):
-    files = {"AppData/Jarvis/config.toml": "[server]\nport = 1\n", "AppData/Jarvis/Preferences": "{}", ".jarvis/memory.db": "x",
+    files = {"AppData/Jarvis/config.toml": "[server]\nport = 1\n", "AppData/Jarvis/Preferences": "{}", "AppData/Jarvis/config.json": "{}", ".jarvis/memory.db": "x",
              "Local/Programs/Jarvis/Jarvis.exe": "x", "Local/Programs/Jarvis/data/user.db": "x", "Local/Programs/Ivaren/setup.ps1": ""}
     make(home, files)
     assert old_name.main() == 0 and left(home) == sorted(files)
     make(home, OLD)   # both on one PC: only what belongs to this app moves
     assert old_name.main() == 0
-    assert (home / "AppData/Jarvis/Preferences").exists() and (home / ".jarvis/memory.db").exists()
+    assert (home / "AppData/Jarvis/Preferences").exists() and (home / "AppData/Jarvis/config.json").exists() and (home / ".jarvis/memory.db").exists()
     assert (home / "AppData/Ivaren/config.toml").exists() and (home / ".ivaren/codex/auth.json").exists()
 
 
 def test_settings_written_by_hand_count_even_if_everything_else_is_elsewhere(home):
-    make(home, {"AppData/Jarvis/config.toml": '[paths]\nvault = "~/Notes"\n[protect]\npaths = ["~/Taxes"]\n', "Notes/n.md": "n"})
+    for extra in ("", "[a_typing_mistake]\n"):
+        make(home, {"AppData/Jarvis/config.toml": '[paths]\nvault = "~/Notes"\n[protect]\npaths = ["~/Taxes"]\n' + extra, "Notes/n.md": "n"})
+        assert old_name.main() == 0
+        assert load_config().protect.paths == (home / "Taxes",) and load_config().paths.vault == home / "Notes"
+    make(home, {"AppData/Jarvis/config.toml": "[protect]\npaths = [~/Taxes]\n"})
+    assert old_name.main() == 2
+
+
+@pytest.mark.parametrize("written", ["../../../JarvisVault/Private", "~/Pictures/../JarvisVault/Private"])
+def test_a_private_folder_is_followed_however_it_is_written(home, written):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": f'[protect]\npaths = ["{written}"]\n'})
     assert old_name.main() == 0
-    assert load_config().protect.paths == (home / "Taxes",) and load_config().paths.vault == home / "Notes"
+    assert load_config().protect.paths == (home / "IvarenVault/Private",)
+
+
+def test_a_private_folder_on_a_locked_drive_is_no_problem(home, monkeypatch):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": f'[protect]\npaths = ["{home.as_posix()}/Locked/Private"]\n'})
+    real = Path.is_dir
+
+    def is_dir(self):
+        if "Locked" in self.parts:
+            raise OSError(22, "locked")
+        return real(self)
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    assert old_name.main() == 0 and load_config().protect.paths == (home / "Locked/Private",)
+
+
+def test_a_folder_that_windows_marked_read_only_can_go(home, monkeypatch):
+    make(home, {**OLD, "IvarenVault/Daily/new.md": "new"})
+    real, unlocked = {f: getattr(old_name.os, f) for f in ("rmdir", "chmod")}, []
+
+    def rmdir(p, *a, **k):
+        if Path(p) not in unlocked:
+            raise PermissionError(13, "read-only", str(p))
+        return real["rmdir"](p, *a, **k)
+
+    def chmod(p, *a, **k):
+        unlocked.append(Path(p))
+        return real["chmod"](p, *a, **k)
+    with monkeypatch.context() as m:
+        m.setattr(old_name.os, "rmdir", rmdir)
+        m.setattr(old_name.os, "chmod", chmod)
+        assert old_name.main() == 0
+    assert left(home) == sorted([*NEW, "IvarenVault/Daily/new.md"]) and not (home / "JarvisVault").exists()
 
 
 @pytest.mark.parametrize("text", ["", 'paths = { workspace = "~/JarvisWorkspace" }\n'])
@@ -338,7 +367,7 @@ def test_open_obsidian_with_other_notes_is_no_problem(home, monkeypatch):
 def test_whatever_is_in_use_the_next_run_finishes_it(home, monkeypatch, busy, opened):
     vaults = json.dumps({"vaults": {"a": {"path": str(home / "JarvisVault")}}})
     make(home, {**OLD, "AppData/obsidian/obsidian.json": vaults,
-                "AppData/Jarvis/config.toml": f'followup_seconds = 7\n[paths]\nlogs = "{home}/logs"\n[protect]\npaths = ["~/JarvisVault/P"]\n',
+                "AppData/Jarvis/config.toml": f'followup_seconds = 7\n[paths]\nlogs = "{home.as_posix()}/logs"\n[protect]\npaths = ["~/JarvisVault/P"]\n',
                 "logs/jarvis.log": "a"})
     if opened:   # the app already made its own folders
         Vault(home / "IvarenVault").ensure()

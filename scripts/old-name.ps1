@@ -13,7 +13,7 @@ function Get-OldTask([string]$Root) {
     # Its scheduled tasks, but only the ones that start this copy.
     $places = @(Get-OldPlaces $Root)
     Get-ScheduledTask -TaskPath "\" -TaskName "Jarvis", "Jarvis Nightly" -ErrorAction SilentlyContinue | Where-Object {
-        @($_.Actions | Where-Object { "$($_.WorkingDirectory)".TrimEnd('\') -in $places }).Count
+        @($_.Actions | Where-Object { "$($_.WorkingDirectory)".TrimEnd('\') -in $places -and $_.Arguments -match '^-m jarvis\b' }).Count
     }
 }
 
@@ -51,10 +51,11 @@ function Update-OldName([string]$Root, [string]$Py) {
     if ($LASTEXITCODE) { $script:Code = $LASTEXITCODE; throw "see the message above" }
     if ($other) {
         $script:Notes += "You also have an older version in $other. It keeps your settings and notes, and this one starts with its own. " +
-            "Your private folders stay private in both. To bring everything here, delete that folder and run setup again."
+            "Your private folders stay private in both. To bring your settings and notes here instead, delete that folder and run setup again. " +
+            "First copy its 'data' folder to a safe place: it holds the list of your old chats."
     } else {
-        if ($moves) {
-            $script:Notes += "Do you have an older copy in another folder too? Update it before you use it again: " +
+        if ($moves -and -not (Test-Path -LiteralPath "$env:APPDATA\Jarvis\config.toml")) {
+            $script:Notes += "If you also have an older copy in another folder, update it too before you use it again: " +
                 "your settings and the list of private folders are now here."
         }
         $key = [Environment]::GetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", "User")
