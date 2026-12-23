@@ -98,7 +98,7 @@ jobs:
               "$env:APPDATA\Ivaren", "$env:USERPROFILE\IvarenVault") { if (Test-Path $f) { throw "should not be there: $f" } }
           $tasks = @(Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren*", "Jarvis*" -ErrorAction SilentlyContinue).TaskName
           if ("$tasks" -ne "Ivaren") { throw "startup tasks: $tasks" }
-          $apps = @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object { $_.DisplayName -match "Ivaren|Jarvis" }).DisplayName
+          $apps = @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -match "Ivaren|Jarvis" | ForEach-Object DisplayName)
           if ($apps.Count -ne 1 -or $apps[0] -notlike "Ivaren*") { throw "Windows lists: $apps" }
           & "$app\.venv\Scripts\python.exe" -c "from jarvis.config import load_config, user_config_path as u; from jarvis.codex.server import codex_home as h; c = load_config(); print(u(), h(), c.paths.vault); assert c.auth.mode == 'chatgpt-account' and u().parent.name == 'Jarvis' and h().parent.name == '.jarvis' and c.paths.vault.name == 'JarvisVault' and c.paths.workspace.name == 'JarvisWorkspace'"
           if ($LASTEXITCODE) { throw "the settings or folders were lost" }
