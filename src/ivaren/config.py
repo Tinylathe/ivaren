@@ -29,8 +29,8 @@ class AudioCfg:
 @dataclass(frozen=True)
 class WakeCfg:
     model: str = "hey_ivaren"
-    threshold: float = 0.5
-    speaking_threshold: float = 0.75
+    threshold: float = 0.85
+    speaking_threshold: float = 0.9
     candidate_threshold: float = 0.25
     refractory_seconds: float = 1.5
 

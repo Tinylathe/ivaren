@@ -306,7 +306,7 @@ def test_another_copy_keeps_its_settings_and_only_the_private_list_counts_for_bo
     assert left(home) == sorted([*OLD, "AppData/Ivaren/config.toml"])
     cfg = load_config()
     assert cfg.protect.paths == cfg.nightly.exclude_paths == (home / "Taxes",)
-    assert cfg.wake.threshold == 0.5 and not cfg.nightly.approved
+    assert cfg.wake.threshold == 0.85 and not cfg.nightly.approved
     make(home, {"AppData/Ivaren/config.toml": 'followup_seconds = 9\n[protect]\npaths = ["~/Work"]\n'})
     assert old_name.main(other_copy=True) == 0
     assert load_config().protect.paths == (home / "Taxes", home / "Work") and load_config().followup_seconds == 9
