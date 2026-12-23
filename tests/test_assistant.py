@@ -127,8 +127,9 @@ async def test_candidate_without_prefix_is_ignored():
     assert bus.states()[-1] == "idle"
 
 
-async def test_candidate_with_prefix_strips_it_and_uses_preroll():
-    a, mic, bus, resp, ended = make([None] * 5 + ["candidate"], [16000, None], ["Ivaren, open notepad"])
+@pytest.mark.parametrize("name", ["Ivaren", "Hey Ivan"])  # an accent can turn it into Ivan
+async def test_candidate_with_prefix_strips_it_and_uses_preroll(name):
+    a, mic, bus, resp, ended = make([None] * 5 + ["candidate"], [16000, None], [f"{name}, open notepad"])
     async with running(a):
         await wait_until(lambda: ended)
     assert resp.calls[0][0] == "open notepad"

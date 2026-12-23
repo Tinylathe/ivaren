@@ -28,7 +28,7 @@ def test_strip_wake_prefix_matches(text, rest):
     # someone else is called
     "Hey Ivan, open the file", "Hey Evan", "Hey Aaron, wait", "Hey Karen, sit down", "Hey Warren", "Hey Varun",
     "Hey Lauren", "Hey Sharon", "Hey Avon", "Hey Byron", "Hey Evelyn", "Hey everyone, listen", "Hey a van",
-    "Okay, very good", "Hi Veronica",
+    "Okay, very good", "Hi Veronica", "He very often calls", "He varies",
 ])
 def test_strip_wake_prefix_no_match(text):
     assert strip_wake_prefix(text) == (False, text)
@@ -47,7 +47,20 @@ def test_real_transcripts(text):
 @pytest.mark.parametrize("name", [
     "Hey, Evarin!", "Hey, Avarin.", "Hey Yavarren", "Hey, Yvarin.", "Hey, Iverin.", "Hey, Avaron,", "Hey Ivarand",
     "Heya Varan", "Heya Vahren", "Hey, Varren!", "Hey, Varens.", "Hey, Veron!", "Hey, a Vahrend.", "Hey of Varen,",
-    "Hi Ivarens", "Okay, Avarin,", "Avarin,", "Varen,", "Uh, hey Ivaren,", "So Ivaren",
+    "Hi Ivarens", "He Ivaren", "Okay, Avarin,", "Avarin,", "Varen,", "Uh, hey Ivaren,", "So Ivaren",
 ])
 def test_the_name_as_the_recogniser_writes_it(name):
     assert strip_wake_prefix(f"{name} open Chrome") == (True, "open Chrome")
+
+
+@pytest.mark.parametrize("text", ["Hey Ivan, open Chrome", "Ivan. Open Chrome", "Hi, Yvan! open Chrome", "Hey, hey Ivan, open Chrome"])
+def test_ivan_counts_only_when_it_already_sounded_like_the_name(text):
+    """With an accent, "Hey Ivaren" often comes out as "Hey Ivan"."""
+    ok, rest = strip_wake_prefix(text, sounded_like_it=True)
+    assert ok and rest.lower() == "open chrome"
+    assert strip_wake_prefix(text) == (False, text)
+
+
+@pytest.mark.parametrize("text", ["Hey.", "Ivana is here", "Hey Evan, wait", "Hey Aaron, wait", "I met Ivan", "what a nice day"])
+def test_other_words_never_count(text):
+    assert strip_wake_prefix(text, sounded_like_it=True) == (False, text)

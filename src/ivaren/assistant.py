@@ -286,7 +286,7 @@ class Assistant:
         # People share this log when they report a problem. What was said is only in logs/requests.jsonl.
         log.info("heard %d characters", len(text))
         self.bus.publish("transcript", text=text)
-        has_prefix, rest = strip_wake_prefix(text)
+        has_prefix, rest = strip_wake_prefix(text, sounded_like_it=require_prefix)
         if require_prefix and not has_prefix:
             log.info("heard something without the wake word")
             return None

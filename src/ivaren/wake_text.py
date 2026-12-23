@@ -4,13 +4,15 @@ from __future__ import annotations
 import re
 
 _FILLER = r"(?:uh|um|so|oh|ah|well)"
-_HEY = r"(?:heya?|hay|hei|ey|hi|ok|okay|yo|a)"
+_HEY = r"(?:heya?|he|hay|hei|ey|hi|ok|okay|yo|a)"
 # The name is made up, so it is written as it sounds: Evarin, Avaren, Yavarren, Ivarens, Varen. No English word fits this.
 NAME = r"(?:(?:[iyea]{1,2}v[aeo]h?rr?[aeiou]|var[ae])n[sd]?)"
 # After "hey" more is allowed ("Hey, Veron", "Hey, a Vahren"). Alone, that could be a person's name.
 _HEY_NAME = rf"{_HEY}\W+(?:{NAME}|(?:(?:a|of)\s)?v[ae]h?rr?[aeio]n[sd]?)"
 # optionally after one filler word ("Uh, hey Ivaren, ...")
 _WAKE = re.compile(rf"^\W*(?:{_FILLER}\W+)?(?:{_HEY_NAME}|{NAME})\b\W*(.*)$", re.I | re.S)
+# With an accent, "Hey Ivaren" often comes out as "Hey Ivan".
+_IVAN = re.compile(rf"^\W*(?:{_HEY}\W+){{0,2}}[iy]van\b\W*(.*)$", re.I | re.S)
 
 _NOISE = {
     "you", "you.", "thank you", "thank you.", "thanks.", "thanks for watching", "thanks for watching!",
@@ -18,8 +20,9 @@ _NOISE = {
 }
 
 
-def strip_wake_prefix(text: str) -> tuple[bool, str]:
-    m = _WAKE.match(text)
+def strip_wake_prefix(text: str, sounded_like_it: bool = False) -> tuple[bool, str]:
+    """sounded_like_it: the wake word model half recognised the name, so "Ivan" counts too."""
+    m = _WAKE.match(text) or (_IVAN.match(text) if sounded_like_it else None)
     if not m:
         return False, text
     return True, m.group(1).strip()
