@@ -112,7 +112,8 @@ A key alone never enables Groq. Run setup again and answer no to switch it off.
 
 The new window needs about a tenth of the processor time of the one before while Ivaren listens, thinks or speaks, and
 almost none while it waits. A hidden window is put to sleep. Ivaren's core uses 28% less memory, and its window no longer
-waits for the speech models: its page is ready after 0.2 instead of 2 seconds. (Medians of three runs on a Linux test
+waits for the speech models: its page is ready after 0.2 instead of 2 seconds. In a quiet room the wake word model rests
+too: the core then uses 1.3% of one processor core instead of about 6%. (Medians of three runs on a Linux test
 computer, with a simulated silent microphone and no account checks. Windows will differ.)
 
 #### In [0.3.1](https://github.com/Tinylathe/ivaren/releases/tag/v0.3.1)
