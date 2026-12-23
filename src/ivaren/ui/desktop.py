@@ -40,7 +40,8 @@ class _HudApi:
         self._app = app
 
     def dismiss(self) -> None:
-        self._app.dismiss_hud()
+        # A moment later: pywebview runs a script with this call's answer, and a resting page never takes it.
+        threading.Timer(0.1, self._app.dismiss_hud).start()
 
 
 class DesktopApp:
@@ -68,6 +69,7 @@ class DesktopApp:
         self._hud_shown = "hidden"
         self._hud_apply_lock = threading.Lock()
         self._dash_shown = False
+        self._dash_resting = False  # its page is suspended: a script would wait for ever
         self._dash_maximized = False  # how the user last had it
         self._dash_lock = threading.Lock()
 
@@ -171,12 +173,16 @@ class DesktopApp:
         def tell():
             with self._dash_lock:
                 shown = self._dash_shown
+                if not shown and self._dash_resting:  # hidden twice, or loaded after it was hidden
+                    return
                 try:
                     if shown:
+                        self._dash_resting = False
                         rest.wake(self.dash)
                     self.dash.evaluate_js(f"window.ivarenShown && window.ivarenShown({str(shown).lower()})")
                     if not shown and not self._dash_shown:  # not opened again meanwhile
                         rest.suspend(self.dash)
+                        self._dash_resting = True
                 except Exception as e:
                     log.debug("window visibility: %s", e)
         # its own thread: this can be called from the window thread, which evaluate_js needs
@@ -194,6 +200,7 @@ class DesktopApp:
             return
         self._in_tray = False
         if self.dash:
+            self._dash_resting = False  # before wake(), so a hide that runs now can't leave it wrong
             rest.wake(self.dash)
             self.dash.show()
             # Back from minimized too, in the size the user gave it.

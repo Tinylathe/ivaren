@@ -271,3 +271,60 @@ def test_the_full_display_changes_outside_the_listening_thread():
     app.on_hud_event({"kind": "state", "state": "listening"})
     assert done.wait(2)
     assert threads[0][0] is not threading.current_thread() and threads[0][1:] == ("full", True)
+
+
+class Page:
+    """A window as far as desktop.py sees it. A real script on a suspended page never returns."""
+    def __init__(self):
+        self.suspended, self.said, self.stuck = False, [], []
+
+    def evaluate_js(self, js):
+        (self.stuck if self.suspended else self.said).append(js.split("ivarenShown")[-1])
+
+    def show(self): pass
+    def restore(self): pass
+    def maximize(self): pass
+
+
+def resting_pages(monkeypatch):
+    from ivaren.ui import desktop
+    monkeypatch.setattr(desktop.rest, "hide", lambda w: None)
+    monkeypatch.setattr(desktop.rest, "suspend", lambda w: setattr(w, "suspended", True))
+    monkeypatch.setattr(desktop.rest, "wake", lambda w: setattr(w, "suspended", False))
+    return desktop
+
+
+def settle():
+    for t in threading.enumerate():
+        if t.name == "dash-visibility":
+            t.join(2)
+
+
+def test_no_script_runs_on_a_window_that_is_already_resting(monkeypatch):
+    app = resting_pages(monkeypatch).DesktopApp(load_config(user=False))
+    app.dash = page = Page()
+    app.hide_dashboard()  # before the page has loaded
+    settle()
+    app._dash_visibility()  # then it loads
+    settle()
+    app.hide_dashboard()  # "Hide to tray" once more
+    settle()
+    assert page.stuck == [] and page.said == ["(false)"] and page.suspended
+    app.show_dashboard()
+    settle()
+    app.hide_dashboard()
+    settle()
+    assert page.stuck == [] and page.said == ["(false)", "(true)", "(false)"] and page.suspended
+
+
+def test_the_display_has_its_answer_before_it_rests(monkeypatch):
+    desktop = resting_pages(monkeypatch)
+    app = desktop.DesktopApp(load_config(user=False))
+    app.hud = page = Page()
+    app.hud_ctl.mode = app._hud_shown = "full"
+    desktop._HudApi(app).dismiss()  # a click on the display
+    page.evaluate_js("answer")  # pywebview does this as soon as the call has returned
+    end = time.time() + 2
+    while not page.suspended and time.time() < end:
+        time.sleep(0.01)
+    assert page.suspended and page.stuck == []
