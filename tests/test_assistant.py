@@ -200,8 +200,8 @@ async def test_name_found_while_still_recording_chimes_at_once():
     a, bus, resp, ended, chimes, resets = weak(["Hey Ivaren", "open notepad"])
     a.recorder = HeldRecorder()
     async with running(a):
-        await wait_until(lambda: chimes == ["wake"])
-        assert a.recorder.running and a.state == "listening" and len(a.transcriber.lengths) == 1
+        await wait_until(lambda: chimes == ["wake"] and a.recorder.running)
+        assert a.state == "listening" and len(a.transcriber.lengths) == 1
         a.recorder.end.set()
         await wait_until(lambda: resp.calls)
     assert resp.calls[0][0] == "open notepad"
@@ -271,7 +271,7 @@ async def test_muted_or_stopped_while_recording_after_the_name_answers_nothing(a
     a, bus, resp, ended, chimes, resets = weak(["Hey Ivaren", "open notepad"])
     a.recorder = HeldRecorder()
     async with running(a):
-        await wait_until(lambda: a.state == "listening")
+        await wait_until(lambda: a.state == "listening" and a.recorder.running)
         action(a)
         await wait_until(lambda: a.state in ("idle", "muted"))
         assert a.recorder.cancelled and len(a.recorder.timeouts) == 1
@@ -361,6 +361,7 @@ async def test_a_very_slow_check_does_not_use_up_the_wait_after_the_chime():
         await wait_until(lambda: mic.queues)
         hear(mic, (1, False), (143, False), *REQUEST, *QUIET)  # over 11 s before anything is said
         await wait_until(lambda: a.recorder.results)
+        await asyncio.sleep(0.05)  # the recording is closed first; a shorter sleep takes no time on Windows
         a.transcriber.go.set()
         await wait_until(lambda: ended)
     assert a.recorder.results[0] is None and [t for t, _ in resp.calls] == ["open notepad"]
