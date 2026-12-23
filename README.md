@@ -8,9 +8,10 @@ manage files, search the web and remember past conversations, with safeguards yo
 
 Free and open source (MIT). Windows 10/11 only.
 
-![Ivaren's window. On the left, a glowing loop that moves with what Ivaren is doing. On the right, the chat, where Ivaren asks for a spoken yes before deleting a file.](docs/pictures/window.webp)
+![Ivaren's window with a chat. At the bottom, an amber card asks for a spoken yes or no before deleting old files.](docs/pictures/window.webp)
 
-The loop turns and vibrates with what Ivaren is doing: listening, thinking, speaking, or waiting for your answer.
+The bottom of the window always says what Ivaren is doing: ready, listening, thinking, speaking, using your screen, or
+waiting for your yes or no. **Stop** and **Mute** are next to it.
 
 ## Install
 
@@ -90,20 +91,30 @@ A key alone never enables Groq. Run setup again and answer no to switch it off.
   Say "Hey Ivaren" while it talks to interrupt.
 - **Type:** at the bottom of the window. Enter sends, Shift+Enter adds a line, **New chat** starts over.
   Typed messages are answered in text only.
+- **Keys:** Esc stops Ivaren, Ctrl+M switches the microphone off and on, Tab reaches every button.
+- **History** shows your last conversations and opens your notes. **Details** shows your plan's usage, this computer,
+  the memory index and what Ivaren did. In a small window both are in the menu.
 - **On your screen:** ask "open the calculator and compute 12 times 7" and watch it work. To stop it at once, push
   the mouse into the **top-left corner** of the screen, say "Hey Ivaren", or press **Stop** in its window.
 - **Model choice:** with Claude, a quick router picks Haiku, Sonnet or Opus per request; with ChatGPT, Ivaren uses
   one everyday model. Say "think hard" to force the best model, "quick answer" for the fastest.
 - **Memory:** "remember that I prefer metric units", "let's continue where we left off".
-- **Quit completely** with **Quit Ivaren**, the window's **X**, **Quit** on the corner pill, or **Quit Ivaren**
+- **Quit completely** with **Quit Ivaren** in the window's menu, the window's **X**, **Quit** on the corner pill, or **Quit Ivaren**
   in the tray menu. By voice, say "Hey Ivaren", wait for the chime, then say "quit" or "close Ivaren".
   This releases the microphone and stops the app until you open the Desktop shortcut or sign in to Windows again.
   The independent nightly indexer can still run without opening a window.
-- **Hide** with **Hide to tray**, the minimize button, **Hide** on the corner pill, or "hide dashboard". Ivaren keeps listening with all
+- **Hide** with **Hide to tray** in the window's menu, the minimize button, **Hide** on the corner pill, or "hide dashboard". Ivaren keeps listening with all
   windows hidden. Say "show dashboard", click the tray icon or use the Desktop shortcut to bring it back.
-  Say "go to sleep" to mute and use the tray menu to unmute.
+  Say "go to sleep" to mute, and use the window or the tray menu to unmute.
 
-### Performance in [0.3.1](https://github.com/Tinylathe/ivaren/releases/tag/v0.3.1)
+### Performance
+
+The new window needs about a tenth of the processor time of the one before while Ivaren listens, thinks or speaks, and
+almost none while it waits. A hidden window is put to sleep. Ivaren's core uses 28% less memory, and its window no longer
+waits for the speech models: its page is ready after 0.2 instead of 2 seconds. (Medians of three runs on a Linux test
+computer, with a simulated silent microphone and no account checks. Windows will differ.)
+
+#### In [0.3.1](https://github.com/Tinylathe/ivaren/releases/tag/v0.3.1)
 
 Compared with 0.3.0, Ivaren used **93% less idle CPU** and **36% less working memory** before the first
 conversation. Startup time fell **71%**, from 6.32 to 1.86 seconds. These are medians of three runs per
