@@ -81,7 +81,8 @@ jobs:
           $old = "$env:LOCALAPPDATA\Programs\Jarvis"
           & "$old\.venv\Scripts\python.exe" -m jarvis.setup_user --mode chatgpt-account
           Add-Content "$env:USERPROFILE\JarvisVault\About Me.md" "- a fact from before"
-          New-Item -ItemType Directory -Force "$env:USERPROFILE\.jarvis\codex" | Out-Null
+          # its first start and the ChatGPT sign-in make these
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\JarvisWorkspace", "$env:USERPROFILE\.jarvis\codex" | Out-Null
           $desktop = [Environment]::GetFolderPath("Desktop")
           foreach ($f in "$desktop\Jarvis.lnk", "$env:APPDATA\Jarvis\config.toml") { if (-not (Test-Path $f)) { throw "missing before the update: $f" } }
           if (-not (Get-ScheduledTask -TaskName Jarvis -ErrorAction SilentlyContinue)) { throw "no startup task before the update" }
@@ -100,8 +101,9 @@ jobs:
           if ("$tasks" -ne "Ivaren") { throw "startup tasks: $tasks" }
           $apps = @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -match "Ivaren|Jarvis" | ForEach-Object DisplayName)
           if ($apps.Count -ne 1 -or $apps[0] -notlike "Ivaren*") { throw "Windows lists: $apps" }
-          & "$app\.venv\Scripts\python.exe" -c "from jarvis.config import load_config, user_config_path as u; from jarvis.codex.server import codex_home as h; c = load_config(); print(u(), h(), c.paths.vault); assert c.auth.mode == 'chatgpt-account' and u().parent.name == 'Jarvis' and h().parent.name == '.jarvis' and c.paths.vault.name == 'JarvisVault' and c.paths.workspace.name == 'JarvisWorkspace'"
-          if ($LASTEXITCODE) { throw "the settings or folders were lost" }
+          $now = & "$app\.venv\Scripts\python.exe" -c "from jarvis.config import load_config, user_config_path; from jarvis.codex.server import codex_home; c = load_config(); print(c.auth.mode, user_config_path(), codex_home(), c.paths.vault, c.paths.workspace, sep='|')"
+          $wanted = "chatgpt-account", "$env:APPDATA\Jarvis\config.toml", "$env:USERPROFILE\.jarvis\codex", "$env:USERPROFILE\JarvisVault", "$env:USERPROFILE\JarvisWorkspace" -join "|"
+          if ($now -ne $wanted) { throw "settings or folders changed: $now" }
           if (-not (Select-String -Path "$env:USERPROFILE\JarvisVault\About Me.md" -Pattern "a fact from before" -Quiet)) { throw "the notes were lost" }
       - name: Uninstall it
         shell: powershell
