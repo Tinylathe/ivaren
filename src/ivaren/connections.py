@@ -95,6 +95,12 @@ class Connections:
         asyncio.get_running_loop().call_soon(self._changed)  # the buttons work again
 
     # -- jobs -----------------------------------------------------------------
+    def begin(self) -> asyncio.Task:
+        """start(), with the buttons off until it is done: the window can already be open."""
+        self._task = asyncio.create_task(self.start())
+        self._task.add_done_callback(self._done)
+        return self._task
+
     async def start(self) -> None:
         """At launch: check every account, then connect the one the settings name."""
         await self.refresh()

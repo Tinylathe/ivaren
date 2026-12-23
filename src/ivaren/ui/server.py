@@ -68,7 +68,12 @@ def create_app(provider, port: int, key: str) -> web.Application:
         return web.FileResponse(STATIC / "arc.html")
 
     async def snapshot(request):
-        data = provider.live_snapshot() if "live" in request.query else provider.snapshot()
+        if "live" in request.query:
+            data = provider.live_snapshot()
+        elif hasattr(provider, "details"):
+            data = {**provider.live_snapshot(), **await asyncio.to_thread(provider.details)}
+        else:
+            data = provider.snapshot()
         return web.json_response(data, dumps=lambda o: json.dumps(o, default=str))
 
     async def reading(request):

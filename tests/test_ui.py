@@ -97,6 +97,11 @@ async def test_idle_dashboard_waits_for_events_and_samples_only_on_demand(tmp_pa
         assistant.state = "listening"
         bus.publish("state", state="listening")
         assert (await queue.get())["kind"] == "state"
+        await asyncio.sleep(0.15)
+        assert queue.empty()  # no window is open: nobody needs the sound level
+        p.subscribe()
+        bus.publish("state", state="listening")
+        assert (await queue.get())["kind"] == "state"
         level = await asyncio.wait_for(queue.get(), 1)
         assert level["kind"] == "mic_level" and level["level"] == 0.2
         await p.reading("vitals")

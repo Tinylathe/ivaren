@@ -70,6 +70,7 @@ def test_window_animation_is_paused_while_the_window_is_hidden():
         def show(self): pass
         def hide(self): pass
         def maximize(self): pass
+        def restore(self): pass
         def evaluate_js(self, js): self.said.append(js.split("ivarenShown")[-1])
     app = DesktopApp(load_config(user=False))
     app.dash = Window()
@@ -90,14 +91,19 @@ def test_hide_to_tray_stays_hidden_until_show_then_x_quits_once():
     app.on_quit = Mock()
     app._windows_ready.set()
     app.loop_thread = Mock()
-    app.pill, app.dash, app.hud = Mock(), Mock(), Mock()
-    app.hud_ctl.mode = "full"
+    app.pill, app.dash, app.hud = pill, _, _ = Mock(), Mock(), Mock()
+    app.hud_ctl.mode = app._hud_shown = "full"
     app.window_action("hide_dashboard")
     app.on_hud_event({"kind": "state", "state": "listening"})
-    for window in (app.dash, app.pill, app.hud):
+    for window in (app.dash, app.hud):
         window.hide.assert_called_once()
         window.show.assert_not_called()
         window.destroy.assert_not_called()
+    end = time.time() + 2
+    while not pill.destroy.called and time.time() < end:  # it never comes back, so its page is freed
+        time.sleep(0.01)
+    pill.destroy.assert_called_once()
+    assert app.pill is None
     app.loop_thread.request_stop.assert_not_called()
     app.window_action("show_dashboard")
     app.dash.show.assert_called_once()

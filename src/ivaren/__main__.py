@@ -27,7 +27,8 @@ class DiagnosticFormatter(logging.Formatter):
 def setup_logging(cfg, verbose: bool) -> None:
     cfg.paths.logs.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-    fh = logging.FileHandler(cfg.paths.logs / "ivaren.log", encoding="utf-8")
+    from logging.handlers import RotatingFileHandler
+    fh = RotatingFileHandler(cfg.paths.logs / "ivaren.log", maxBytes=2_000_000, backupCount=1, encoding="utf-8")
     fh.setFormatter(DiagnosticFormatter())
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
@@ -116,39 +117,23 @@ def build_responder(cfg, args, bus):
 
 
 class _Dashboard:
-    def __init__(self, runner, task):
-        self.runner, self.task = runner, task
+    def __init__(self, provider, runner, task):
+        self.provider, self.runner, self.task = provider, runner, task
 
     async def close(self):
         self.task.cancel()
         await self.runner.cleanup()
 
 
-async def start_dashboard(cfg, bus, assistant, mic, responder, key, on_window=None, connections=None):
+async def start_dashboard(cfg, bus, key, on_window=None):
+    """The window's server. It starts before everything slow; attach_dashboard() connects the rest."""
     import aiohttp
-    from ivaren.claude.usage import UsageTracker
-    from ivaren.memory.conversations import ConversationIndex
-    from ivaren.memory.rag import RagStore
+    from ivaren.memory.rag import rag_counts
     from ivaren.ui.data import WeatherCache, open_meteo_url, parse_open_meteo
     from ivaren.memory.obsidian import Notes
     from ivaren.ui.provider import DashboardProvider
     from ivaren.ui.server import start_server
     from ivaren.ui.vitals import VitalsSampler
-
-    usage = getattr(responder, "usage", None) or UsageTracker(cfg.paths.data / "usage.json")
-    index = responder.memory[1] if getattr(responder, "memory", None) else ConversationIndex(
-        cfg.paths.data / "conversations.db")
-    rag_cache = {"t": 0.0, "v": {"items": 0, "chunks": 0, "by_kind": {}}}
-
-    def memory():
-        import time as _t
-        if _t.time() - rag_cache["t"] > 60 and (cfg.paths.data / "rag").exists():
-            try:
-                rag_cache["v"] = RagStore(cfg.paths.data / "rag").stats()
-            except Exception:
-                pass
-            rag_cache["t"] = _t.time()
-        return {"conversations": [vars(m) for m in index.recent(8)], "rag": rag_cache["v"]}
 
     async def fetch_weather():
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
@@ -157,23 +142,70 @@ async def start_dashboard(cfg, bus, assistant, mic, responder, key, on_window=No
                 return parse_open_meteo(await r.json(), cfg.weather.label)
 
     provider = DashboardProvider(
-        bus=bus, assistant=assistant, requests_path=cfg.paths.logs / "requests.jsonl",
+        bus=bus, assistant=None, requests_path=cfg.paths.logs / "requests.jsonl",
         nightly_path=cfg.paths.data / "nightly_status.json",
-        usage=lambda: {k: vars(w) for k, w in usage.snapshot().items()}, memory=memory,
-        weather=WeatherCache(fetch_weather), mic_level=lambda: getattr(mic, "level", 0.0),
-        voice_level=lambda: getattr(getattr(assistant, "speaker", None), "level", 0.0), notes=Notes(cfg.paths.vault),
-        vitals=VitalsSampler(), time_offset_minutes=cfg.time_offset_minutes, on_window=on_window,
-        connections=connections)
+        usage=dict, memory=lambda: {"conversations": [], "rag": rag_counts(cfg.paths.data / "rag")},
+        weather=WeatherCache(fetch_weather), mic_level=lambda: 0.0, notes=Notes(cfg.paths.vault),
+        vitals=VitalsSampler(), time_offset_minutes=cfg.time_offset_minutes, on_window=on_window)
     runner = await start_server(provider, cfg.ui.port, key)
-    return _Dashboard(runner, asyncio.create_task(provider.run()))
+    return _Dashboard(provider, runner, asyncio.create_task(provider.run()))
+
+
+def attach_dashboard(cfg, provider, assistant, mic, responder, connections) -> None:
+    from ivaren.claude.usage import UsageTracker
+    from ivaren.memory.conversations import ConversationIndex
+    from ivaren.memory.rag import rag_counts
+    usage = getattr(responder, "usage", None) or UsageTracker(cfg.paths.data / "usage.json")
+    index = responder.memory[1] if getattr(responder, "memory", None) else ConversationIndex(
+        cfg.paths.data / "conversations.db")
+    provider.usage = lambda: {k: vars(w) for k, w in usage.snapshot().items()}
+    provider.memory = lambda: {"conversations": [vars(m) for m in index.recent(20)],
+                               "rag": rag_counts(cfg.paths.data / "rag")}
+    provider.mic_level = lambda: getattr(mic, "level", 0.0)
+    provider.voice_level = lambda: getattr(getattr(assistant, "speaker", None), "level", 0.0)
+    provider.connections = connections
+    provider.attach(assistant)
+
+
+def load_listening(cfg):
+    """The slow imports and the models that listen. Runs in a thread, so the window works meanwhile."""
+    from ivaren.vad import load_vad
+    vad = load_vad()  # first: it keeps openWakeWord's training code out
+    from ivaren.wake import WakeDetector
+    wake = WakeDetector.from_config(cfg.wake)
+    import claude_agent_sdk  # noqa: F401  (the slowest import of build_responder)
+    return vad, wake
 
 
 async def amain(args, desktop=None) -> int:
+    dashboard = None
+    try:
+        cfg = load_config(args.config)
+        from ivaren.events import EventBus
+        bus = EventBus()
+        from ivaren.ui.server import new_key
+        key = desktop.key if desktop else new_key()
+        if cfg.ui.enabled and (args.serve or not args.no_ui):
+            try:
+                dashboard = await start_dashboard(cfg, bus, key, desktop.window_action if desktop else None)
+            except OSError as e:  # e.g. port already in use: keep the assistant running without the dashboard
+                log.warning("dashboard unavailable: %s", e)
+                print(f"Dashboard unavailable ({e.strerror or e}). Change [ui] port in config.toml.", flush=True)
+        if desktop:
+            desktop.ready.set()  # the window can open now and says that Ivaren is starting
+        return await run_core(args, cfg, bus, key, dashboard, desktop)
+    finally:
+        if desktop:
+            desktop.close_windows()
+        if dashboard:
+            await dashboard.close()
+
+
+async def run_core(args, cfg, bus, key, dashboard, desktop) -> int:
     from ivaren.assistant import Assistant
     from ivaren.audio.chime import play_chime
     from ivaren.audio.devices import resolve_device
     from ivaren.audio.speaker import Speaker
-    from ivaren.events import EventBus
     from ivaren.stt import Transcriber
 
     def make_transcriber(cfg):
@@ -182,12 +214,9 @@ async def amain(args, desktop=None) -> int:
             return local
         from ivaren.stt_cloud import CloudTranscriber
         return CloudTranscriber(local, model=cfg.stt.cloud_model, prompt=cfg.stt.prompt)
-    from ivaren.vad import load_vad, record_utterance
-    from ivaren.wake import WakeDetector
+    from ivaren.vad import record_utterance
 
-    cfg = load_config(args.config)
     loop = asyncio.get_running_loop()
-    bus = EventBus()
     out_dev = resolve_device(cfg.audio.output_device, "output")
 
     if args.simulate:
@@ -201,16 +230,16 @@ async def amain(args, desktop=None) -> int:
         chime = partial(play_chime, device=out_dev)
 
     print("Loading models...", flush=True)
+    vad, wake = await asyncio.to_thread(load_listening, cfg)
     responder, connections = build_responder(cfg, args, bus)
     if connections:
-        connecting = asyncio.create_task(connections.start())
-    vad = load_vad()
+        connecting = connections.begin()
     v = cfg.vad
     recorder = lambda q, start_timeout: record_utterance(  # noqa: E731
         q, vad, start_timeout=start_timeout, end_silence=v.end_silence_seconds,
         max_seconds=v.max_utterance_seconds, speech_threshold=v.speech_threshold)
     assistant = Assistant(
-        cfg, mic=mic, wake=WakeDetector.from_config(cfg.wake), recorder=recorder,
+        cfg, mic=mic, wake=wake, recorder=recorder,
         transcriber=make_transcriber(cfg),
         speaker=Speaker(cfg.tts.voice, cfg.tts.length_scale, out_dev, cfg.tts.sentence_silence,
                         sink_dir=args.out_dir),
@@ -231,13 +260,25 @@ async def amain(args, desktop=None) -> int:
     CONFIRMER["fn"], CONFIRMER["active"] = assistant.confirm, assistant.active
     assistant.on_turn_start = lambda: CONFIRMER.get("start_screen", lambda: None)()
     assistant.on_stop = lambda: CONFIRMER.get("stop_screen", lambda: None)()
+    address = f"http://127.0.0.1:{cfg.ui.port}/#{key}"  # whoever has it controls Ivaren: shown in the console, never logged
+    if dashboard:
+        attach_dashboard(cfg, dashboard.provider, assistant, mic, responder, connections)
+        if connections:
+            bus.publish("connections", connections=connections.snapshot())
+        if not desktop:
+            print(f"Dashboard: {address}", flush=True)
     if connections:
-        await connecting
+        try:
+            await connecting
+        except BaseException:  # quit from the window while still starting: leave no program behind
+            await responder.close()
+            await connections.close()
+            raise
         if not connections.in_use:
             problem = connections.items.get(connections.mode, {}).get("detail", "")
             print(f"Not connected to an AI. {problem}".strip(), flush=True)
             if desktop:
-                desktop.show_on_start = True  # the Connections panel is the next step
+                desktop.show_soon()  # connecting an AI is the next step
             elif not args.serve:
                 print("Sign in with: python -m ivaren.connections chatgpt-account   (or claude-account)", flush=True)
                 await responder.close()
@@ -245,21 +286,17 @@ async def amain(args, desktop=None) -> int:
                 return 1
 
     printer = asyncio.create_task(print_events(bus))
-    dashboard = None
-    from ivaren.ui.server import new_key
-    key = desktop.key if desktop else new_key()
-    address = f"http://127.0.0.1:{cfg.ui.port}/#{key}"  # whoever has it controls Ivaren: shown in the console, never logged
-    if cfg.ui.enabled and (args.serve or not args.no_ui):
-        try:
-            dashboard = await start_dashboard(cfg, bus, assistant, mic, responder, key,
-                                              on_window=desktop.window_action if desktop else None,
-                                              connections=connections)
-            if not desktop:
-                print(f"Dashboard: {address}", flush=True)
-        except OSError as e:  # e.g. port already in use: keep the assistant running without the dashboard
-            log.warning("dashboard unavailable: %s", e)
-            print(f"Dashboard unavailable ({e.strerror or e}). Change [ui] port in config.toml.", flush=True)
+
+    def on_mic(status):
+        if dashboard:
+            dashboard.provider.set_mic(status, getattr(mic, "problem", None))
+        if desktop:
+            desktop.on_state("lost" if status == "lost" else (assistant.state or "idle"))
+    if hasattr(mic, "on_status"):
+        mic.on_status = on_mic
     mic.start()
+    if getattr(mic, "status", "ok") == "lost":  # it starts as "lost", so a first failure is no change
+        on_mic("lost")
     async def on_local_command(cmd):
         if cmd == "quit" and desktop:
             desktop.quit()
@@ -289,8 +326,6 @@ async def amain(args, desktop=None) -> int:
                 if e["kind"] in ("state", "computer", "reply_done"):
                     desktop.on_hud_event(e)
         state_watch = asyncio.create_task(watch_state())
-        if hasattr(mic, "on_status"):
-            mic.on_status = lambda st: desktop.on_state("lost" if st == "lost" else (assistant.state or "idle"))
         desktop.attach(assistant)
     if connections:
         connections.on_switched = assistant.switch_chat  # the new AI doesn't know what was said to the other one
@@ -313,8 +348,6 @@ async def amain(args, desktop=None) -> int:
             state_watch.cancel()
         if desktop:
             desktop.close_windows()
-        if dashboard:
-            await dashboard.close()
         if connections:
             try:
                 await responder.close()

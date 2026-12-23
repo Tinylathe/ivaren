@@ -1,28 +1,28 @@
 """System tray icon (pystray): colour = state; menu = status, dashboard, mute, quit."""
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Callable
 
 from PIL import Image, ImageDraw
 
 STATE_COLORS = {
-    "idle": (212, 182, 255), "listening": (255, 188, 148), "followup": (255, 188, 148),
-    "thinking": (255, 144, 182), "speaking": (255, 234, 164),
-    "muted": (155, 146, 163), "lost": (255, 123, 111),
+    "idle": (233, 240, 220), "listening": (198, 242, 78), "followup": (198, 242, 79),
+    "thinking": (124, 214, 196), "speaking": (238, 255, 170),
+    "muted": (138, 146, 126), "lost": (255, 138, 118),
 }
+DISCS = (9, 16, 24, 13, 20, 13, 24, 16, 9)  # half heights: the outline of a turned spindle, Ivaren's mark
 
 
+@lru_cache(maxsize=None)
 def make_icon(state: str) -> Image.Image:
     color = STATE_COLORS.get(state, STATE_COLORS["idle"])
     img = Image.new("RGBA", (64, 64))
     d = ImageDraw.Draw(img)
-    d.ellipse((0, 0, 63, 63), fill="#201b2c")
-    ring = Image.new("RGBA", img.size)
-    ImageDraw.Draw(ring).ellipse((11, 5, 52, 58), outline=color, width=6)
-    for angle in (0, 60, 120):
-        img.alpha_composite(ring.rotate(angle, resample=Image.Resampling.BICUBIC))
-    for x, height in ((24, 5), (32, 10), (40, 5)):
-        d.line((x, 32 - height, x, 32 + height), fill=color, width=4)
+    d.rounded_rectangle((0, 0, 63, 63), radius=14, fill="#11130f")
+    for i, half in enumerate(DISCS):
+        x = 6 + i * 6
+        d.rectangle((x, 32 - half, x + 3, 31 + half), fill=color)
     if state == "lost":
         d.ellipse((42, 0, 63, 21), fill="white")
         d.line((47, 10, 58, 10), fill="#8c2330", width=4)
