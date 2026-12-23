@@ -334,3 +334,26 @@ def test_a_failure_behind_the_open_window_is_logged_and_shown(breaks, core, monk
     assert ("ERROR __main__.amain" in written and "RuntimeError" in written) is breaks
     assert ("ERROR" in written) is breaks
     assert "Ivaren stopped" not in capsys.readouterr().err  # the console shows the traceback once, not twice
+
+
+async def test_the_app_tells_the_assistant_when_speech_starts(core, monkeypatch):
+    from unittest.mock import Mock
+    import numpy as np
+    from ivaren.ui.desktop import DesktopApp
+
+    monkeypatch.setattr(core.main, "load_listening", lambda cfg: (Mock(predict=Mock(return_value=1.0)), Mock()))
+    app = DesktopApp(core.cfg)
+    app._windows_ready.set()
+    running = asyncio.create_task(core.main.amain(core.args, app))
+    try:
+        await wait_until(core.mic.listening.is_set, 5)
+        app.assistant.heard_speech = Mock()
+        frames = asyncio.Queue()
+        for _ in range(300):
+            frames.put_nowait(np.zeros(1280, dtype=np.int16))
+        await app.assistant.recorder(frames, 1)
+        app.assistant.heard_speech.assert_called_once_with()
+    finally:
+        running.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await running
