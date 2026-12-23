@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import sys
+import traceback
 from functools import partial
 from pathlib import Path
 
@@ -21,6 +22,8 @@ class DiagnosticFormatter(logging.Formatter):
         event = f"{record.module}.{record.funcName}:{record.lineno}"
         if record.exc_info:
             event += f" {record.exc_info[0].__name__}"
+            places = traceback.extract_tb(record.exc_info[2])[-4:]  # only file names and lines: enough to find the fault
+            event += "".join(f" > {os.path.basename(p.filename)}:{p.lineno}" for p in places)
         return f"{self.formatTime(record)} {record.levelname} {event}"
 
 

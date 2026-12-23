@@ -1,3 +1,4 @@
+import sys
 import asyncio
 import contextlib
 from pathlib import Path
@@ -584,3 +585,9 @@ def test_file_log_omits_exception_text_and_arguments():
                                "heard %s", ("private phrase",), (ValueError, error, None))
     line = DiagnosticFormatter().format(record)
     assert "private phrase" not in line and "ValueError" in line
+    try:
+        raise error
+    except ValueError:
+        record.exc_info = sys.exc_info()
+    line = DiagnosticFormatter().format(record)  # and where it happened
+    assert "private phrase" not in line and " ValueError > test_assistant.py:" in line
