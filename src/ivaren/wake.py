@@ -10,6 +10,9 @@ from ivaren.vad import FRAME_SECONDS
 
 Hit = Literal["wake", "candidate"] | None
 
+# A weak score waits this long before it counts as a candidate: the score of a clear "Hey Ivaren" climbs over 2 or 3 frames.
+CANDIDATE_WAIT_FRAMES = 2
+
 
 def own_model(name: str) -> Path | None:
     """The wake word made for this app (docs/wake-word.md). Other names are openWakeWord's own models."""
@@ -30,6 +33,7 @@ class WakeDetector:
         self.candidate_threshold = candidate_threshold
         self._refractory_frames = round(refractory_seconds / FRAME_SECONDS)
         self._cooldown = 0
+        self._weak_frames: int | None = None  # frames since a weak score
         self.speaking = False
         self.last_score = 0.0
 
@@ -44,15 +48,22 @@ class WakeDetector:
         if self._cooldown > 0:
             self._cooldown -= 1
             return None
-        hit: Hit = None
         if score >= (self.speaking_threshold if self.speaking else self.threshold):
-            hit = "wake"
-        elif not self.speaking and score >= self.candidate_threshold:
-            hit = "candidate"
+            hit: Hit = "wake"
+        else:
+            if self.speaking:
+                self._weak_frames = None
+            elif self._weak_frames is not None:
+                self._weak_frames += 1
+            elif score >= self.candidate_threshold:
+                self._weak_frames = 0
+            hit = "candidate" if self._weak_frames == CANDIDATE_WAIT_FRAMES else None
         if hit:
             self._cooldown = self._refractory_frames
+            self._weak_frames = None
         return hit
 
     def reset(self) -> None:
         self.model.reset()
         self._cooldown = 0
+        self._weak_frames = None

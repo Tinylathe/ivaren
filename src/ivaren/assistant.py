@@ -22,7 +22,7 @@ from ivaren.speech_text import CodeFenceFilter, SentenceSplitter, sanitize_for_s
 from ivaren.wake_text import is_noise_transcript, strip_wake_prefix
 
 log = logging.getLogger(__name__)
-PREROLL_FRAMES = 19  # ~1.5 s kept for the bare-"ivaren" candidate path
+PREROLL_FRAMES = 21  # ~1.7 s kept for the bare-"ivaren" candidate path
 
 
 class State(StrEnum):

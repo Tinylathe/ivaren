@@ -39,10 +39,43 @@ def test_wake_detector_uses_speaking_threshold():
 def test_candidate_only_when_not_speaking():
     d, m = det()
     m.score = 0.3
-    assert d.process(F) == "candidate"
+    assert [d.process(F) for _ in range(3)] == [None, None, "candidate"]
     d.reset()
     d.speaking = True
-    assert d.process(F) is None
+    assert [d.process(F) for _ in range(4)] == [None] * 4
+
+
+def test_a_score_that_is_still_rising_wakes_at_once():
+    """The score of a clear "Hey Ivaren" climbs over a few frames: it must not end as a weak hit."""
+    d, m = det()
+    hits = []
+    for m.score in (0.1, 0.3, 0.45, 0.9, 0.9):
+        hits.append(d.process(F))
+    assert hits == [None, None, None, "wake", None]
+
+
+def test_a_short_weak_score_is_still_checked():
+    d, m = det()
+    hits = []
+    for m.score in (0.3, 0.1, 0.0, 0.0, 0.0, 0.0):
+        hits.append(d.process(F))
+    assert hits == [None, None, "candidate", None, None, None]
+
+
+def test_a_weak_score_is_forgotten_when_ivaren_starts_to_speak_or_the_model_is_reset():
+    d, m = det()
+    m.score = 0.3
+    d.process(F)
+    d.speaking = True
+    m.score = 0.0
+    d.process(F)
+    d.speaking = False
+    assert [d.process(F) for _ in range(3)] == [None] * 3
+    m.score = 0.3
+    d.process(F)
+    d.reset()
+    m.score = 0.0
+    assert [d.process(F) for _ in range(3)] == [None] * 3
 
 
 def test_refractory_after_hit():
