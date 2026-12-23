@@ -7,7 +7,7 @@ import pytest
 from ivaren import old_name
 from ivaren.claude.auth import own_key, without_keys
 from ivaren.codex.server import codex_home
-from ivaren.config import load_config, user_config_path
+from ivaren.config import WakeCfg, load_config, user_config_path
 from ivaren.memory.vault import Vault
 from ivaren.tools.policy import classify_tool_call, mentions_secret
 
@@ -318,6 +318,60 @@ def test_a_move_that_was_started_is_finished_even_if_another_copy_shows_up(home,
         locked(m, "codex")
         assert old_name.main() == 3
     assert old_name.main(other_copy=True) == 0 and left(home) == sorted(NEW)
+
+
+TUNED = "threshold = 0.6\nspeaking_threshold = 0.8\ncandidate_threshold = 0.4\n"
+
+
+def levels(wake) -> tuple[float, float, float]:
+    return wake.threshold, wake.speaking_threshold, wake.candidate_threshold
+
+
+@pytest.mark.parametrize("text", [
+    "[wake]\n" + TUNED + "refractory_seconds = 2.0\n",   # the older version's own wake word, not written down
+    '[wake]\nmodel = "hey_jarvis"  # mine\n' + TUNED + "refractory_seconds = 2.0\n",
+    'wake = { model = "hey_jarvis_v0.1", threshold = 0.6, speaking_threshold = 0.8, candidate_threshold = 0.4, refractory_seconds = 2.0 }\n',
+    "wake.threshold = 0.6\nwake.speaking_threshold = 0.8\nwake.candidate_threshold = 0.4\nwake.refractory_seconds = 2.0\n",
+])
+def test_sensitivity_tuned_for_the_old_wake_word_is_not_carried_over(home, capsys, text):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": "followup_seconds = 7\n" + text})
+    assert old_name.main() == 0
+    cfg = load_config()
+    assert levels(cfg.wake) == levels(WakeCfg()) and cfg.wake.model == "hey_ivaren"
+    assert cfg.wake.refractory_seconds == 2.0 and cfg.followup_seconds == 7   # everything else comes along
+    assert "threshold" not in user_config_path().read_text(encoding="utf-8")
+    assert (home / "AppData/Ivaren/config (before 0.4.0).toml").read_text(encoding="utf-8") == "followup_seconds = 7\n" + text
+    assert "old sensitivity settings" in capsys.readouterr().out
+    make(home, {"AppData/Ivaren/config.toml": "[wake]\nthreshold = 0.7\n"})   # tuned for the new wake word
+    assert old_name.main() == 0 and load_config().wake.threshold == 0.7
+
+
+def test_sensitivity_for_a_wake_word_of_your_own_stays(home, capsys):
+    text = '[wake]\nmodel = "alexa"\n' + TUNED
+    make(home, {**OLD, "AppData/Jarvis/config.toml": text})
+    assert old_name.main() == 0
+    assert levels(load_config().wake) == (0.6, 0.8, 0.4)
+    assert user_config_path().read_text(encoding="utf-8") == text
+    assert "old sensitivity settings" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("older, newer, wanted", [
+    ("", "[wake]\nthreshold = 0.7\n", (0.7, 0.9, 0.25)),                        # set for the new wake word
+    ('[wake]\nmodel = "alexa"\n', '[wake]\nmodel = "hey_ivaren"\n', (0.85, 0.9, 0.25)),   # the own word is given up
+    ('[wake]\nmodel = "alexa"\n', "followup_seconds = 7\n", (0.6, 0.8, 0.4)),     # the own word stays in use
+])
+def test_two_settings_files_keep_only_the_sensitivity_that_still_fits(home, older, newer, wanted):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": (older or "[wake]\n") + TUNED, "AppData/Ivaren/config.toml": newer})
+    assert old_name.main() == 0
+    assert levels(load_config().wake) == wanted
+
+
+def test_sensitivity_is_dropped_also_when_the_move_was_interrupted(home, monkeypatch):
+    make(home, {**OLD, "AppData/Jarvis/config.toml": "[wake]\n" + TUNED})
+    with monkeypatch.context() as m:
+        locked(m, "codex")
+        assert old_name.main() == 3
+    assert old_name.main() == 0 and levels(load_config().wake) == levels(WakeCfg())
 
 
 def test_the_app_does_not_start_before_the_update_is_finished(home, monkeypatch, capsys):
