@@ -409,6 +409,8 @@ function render(e) {
       // What was typed just before the window was hidden may have been answered since.
       const typed = session.messages.filter((m) => m.who === "typed").map((m) => m.text);
       outbox = outbox.filter((text) => !typed.includes(text));
+      draft?.remove(); // half a reply from before: it must not turn into one of the restored messages
+      draft = null;
       accounts();
       follow(chat);
       if (panel.open) renderDetails();

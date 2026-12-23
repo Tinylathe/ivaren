@@ -183,3 +183,18 @@ def test_retry_is_offered_only_for_the_request_that_failed():
   $("retry").onclick();
   assert.deepEqual(shown(), ["add milk", "Done.", "what time is it", "what time is it"]);
 """)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_a_half_written_reply_does_not_end_up_in_an_older_one_after_the_window_was_hidden():
+    run_app_page(r"""
+  event("transcript", {ts: 2, text: "show me code"});
+  event("reply_delta", {ts: 3, text: "Here:\n```\nprint(1)\n```\nDone"});
+  window.ivarenShown(false);
+  snapshot = {ts: 9, state: "idle", messages: [
+    {who: "typed", text: "hi", ts: 4}, {who: "ivaren", text: "Hello.", ts: 5},
+    {who: "typed", text: "show me code", ts: 6}, {who: "ivaren", text: "Another day.", ts: 7}]};
+  window.ivarenShown(true);
+  await socket.onopen();
+  assert.deepEqual(shown(), ["hi", "Hello.", "show me code", "Another day."]);
+""")
