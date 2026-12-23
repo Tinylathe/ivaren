@@ -2,20 +2,22 @@
 
 const $ = (id) => document.getElementById(id);
 const labels = {
-  idle: ["Ready", "Say “Hey Ivaren” or type below."],
+  idle: ["Ready", "Say “Hey Ivaren” or type."],
   listening: ["Listening", "Go ahead, I’m listening."],
-  followup: ["Listening", "Go ahead, no wake word needed."],
-  thinking: ["Thinking", "I’m working on your question."],
+  heard: ["Got it", "Working out what you said…"],
+  followup: ["Still listening", "Go on without “Hey Ivaren”."],
+  thinking: ["Thinking", "Working on your request…"],
   speaking: ["Speaking", "Say “Hey Ivaren” to interrupt."],
-  muted: ["Muted", "Wake word off. You can still type."],
-  confirm: ["Waiting for you", "Answer out loud."],
-  working: ["Working", "Using your screen."],
-  disconnected: ["Not connected", "Connect an AI to Ivaren."],
-  connecting: ["Connecting", "Checking your connection…"],
-  offline: ["Lost connection", "Trying to reconnect…"],
+  muted: ["Microphone off", "Ivaren can’t hear you. You can still type."],
+  nomic: ["No microphone", "You can still type."],
+  confirm: ["Yes or no?", "Answer out loud."],
+  working: ["Using your screen", "You can stop it at any time."],
+  disconnected: ["Not connected", "Connect an AI to begin."],
+  connecting: ["Starting", "Getting ready to listen…"],
+  offline: ["Connection lost", "Trying again…"],
 };
-const loop = createLoop($("loop"));
-const session = { state: "starting", messages: [], online: false, offset: 0 };
+const spindles = [...document.querySelectorAll("canvas.spindle")].map(createSpindle);
+const session = { state: "starting", messages: [], pending: "", online: false, offset: 0 };
 
 function localTime(ts = Date.now() / 1000, date = false) {
   const d = new Date(ts * 1000 + session.offset * 60000);
@@ -31,30 +33,42 @@ function stateName() {
   if (s.confirm) return "confirm";
   if (s.activity) return "working";
   if (s.state === "starting") return "connecting";
+  if (s.heard && (s.state === "listening" || s.state === "followup")) return "heard";
   if (s.state !== "idle" && s.state !== "muted") return s.state;
   if (s.connections && !s.connections.in_use) {
     return s.connections.items.some((i) => ["connecting", "checking"].includes(i.status))
       ? "connecting"
       : "disconnected";
   }
-  return s.muted ? "muted" : s.state;
+  if (s.muted) return "muted";
+  return s.mic && !s.mic.ok ? "nomic" : s.state;
+}
+
+async function post(action, value) {
+  const response = await fetch("/api/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Ivaren-Key": window.ivarenKey },
+    body: JSON.stringify({ action, value }),
+  });
+  return response.ok && (await response.json()).ok;
 }
 
 function listen(render) {
+  let shown = true,
+    running = true,
+    ws = null,
+    timer = 0,
+    wait = 250;
+
   for (const button of document.querySelectorAll("[data-window]")) {
     button.onmousedown = (event) => event.stopPropagation(); // Keep the draggable pill still.
     button.onclick = async () => {
       try {
-        const response = await fetch("/api/action", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Ivaren-Key": window.ivarenKey },
-          body: JSON.stringify({ action: button.dataset.window }),
-        });
-        if (response.ok && (await response.json()).ok) return;
+        if (await post(button.dataset.window)) return;
       } catch {
         // A successful Quit can close the connection before the response arrives.
       }
-      $("hint").textContent = "Use the Ivaren tray menu.";
+      $("hint").textContent = "Use the Ivaren icon near the clock.";
     };
   }
   function update(event) {
@@ -62,10 +76,10 @@ function listen(render) {
     if (session.display !== state) {
       session.display = state;
       document.body.dataset.state = state;
-      loop.setState(state);
       const [title, hint] = labels[state] || labels.connecting;
       $("state").textContent = title;
       $("hint").textContent = hint;
+      for (const s of spindles) s.setState(state);
     }
     render(event);
   }
@@ -74,14 +88,21 @@ function listen(render) {
     const s = session;
     switch (e.kind) {
       case "mic_level":
-        loop.setLevels(e.level, e.voice);
+        for (const spindle of spindles) spindle.setLevels(e.level, e.voice);
         return;
       case "state":
         s.state = e.state;
+        s.heard = false;
         if (e.state === "idle" || e.state === "muted") {
           s.muted = e.state === "muted";
           s.activity = s.confirm = null;
         }
+        break;
+      case "heard":
+        s.heard = true;
+        break;
+      case "mic":
+        s.mic = e.mic;
         break;
       case "confirm":
         s.confirm = "answer" in e ? null : e.question;
@@ -93,6 +114,7 @@ function listen(render) {
         s.connections = e.connections;
         break;
       case "transcript":
+        s.heard = false;
         if (e.text) s.messages.push({ who: e.typed ? "typed" : "voice", text: e.text, ts: e.ts });
         break;
       case "reply_delta":
@@ -121,17 +143,17 @@ function listen(render) {
     update(e);
   }
 
-  // Subscribe first, then restore history. Events during the fetch are replayed
-  // only if newer than the snapshot. Partial replies aren't stored by the server.
+  // Subscribe first, then restore. Events during the fetch are replayed only if they are newer than the snapshot.
   function connect() {
-    const ws = new WebSocket("ws://" + location.host + "/ws", ["ivaren", window.ivarenKey]);
+    const socket = (ws = new WebSocket("ws://" + location.host + "/ws", ["ivaren", window.ivarenKey]));
     let queue = [];
-    ws.onmessage = (m) => {
+    socket.onmessage = (m) => {
+      if (socket !== ws) return;
       const e = JSON.parse(m.data);
       if (queue) queue.push(e);
       else receive(e);
     };
-    ws.onopen = async () => {
+    socket.onopen = async () => {
       let snapshot;
       try {
         const response = await fetch("/api/snapshot?live", {
@@ -142,34 +164,64 @@ function listen(render) {
         if (!response.ok) throw new Error();
         snapshot = await response.json();
       } catch {
-        ws.close();
+        socket.close();
         return;
       }
-      if (ws.readyState !== WebSocket.OPEN) return;
+      if (socket !== ws || socket.readyState !== WebSocket.OPEN) return;
+      wait = 250;
       const s = session;
-      Object.assign(s, snapshot, { online: true, pending: "", offset: snapshot.clock_offset_minutes ?? 0 });
-      s.messages = snapshot.messages ?? [];
-      if (!snapshot.messages) {
-        if (snapshot.transcript) s.messages.push({ who: "voice", text: snapshot.transcript });
-        if (snapshot.reply) s.messages.push({ who: "ivaren", text: snapshot.reply });
-      }
+      Object.assign(s, { heard: false, pending: "" }, snapshot, {
+        online: true,
+        offset: snapshot.clock_offset_minutes ?? 0,
+        messages: snapshot.messages ?? [],
+      });
       if (s.state === "idle" || s.state === "muted") s.activity = null;
-      loop.setLevels(s.mic_level, s.voice_level);
+      for (const spindle of spindles) spindle.setLevels(s.mic_level, s.voice_level);
       update({ kind: "snapshot" });
-      for (const e of queue) {
-        if (!(e.ts <= snapshot.ts) || (e.kind === "reply_delta" && ["thinking", "speaking"].includes(s.state)))
-          receive(e);
-      }
+      for (const e of queue) if (!(e.ts <= snapshot.ts)) receive(e);
       queue = null;
     };
-    ws.onclose = () => {
+    socket.onclose = () => {
+      if (socket !== ws) return; // closed by us: nobody is looking
+      ws = null;
       session.online = false;
-      session.state = "offline";
+      if (session.state !== "starting") session.state = "offline";
       update({ kind: "offline" });
-      setTimeout(connect, 2000);
+      if (awake()) timer = setTimeout(connect, wait);
+      wait = Math.min(4000, wait * 2);
     };
   }
+
+  // Nobody can see the page: no connection, no drawing. It catches up when it is shown again.
+  const awake = () => running && shown && !document.hidden;
+  function sync() {
+    const on = awake();
+    for (const s of spindles) s.run(on);
+    clearTimeout(timer);
+    if (on && !ws) connect();
+    if (!on && ws) {
+      const old = ws;
+      ws = null;
+      old.close();
+    }
+  }
+  document.addEventListener("visibilitychange", sync);
+  // desktop.py says when the window is hidden, for a WebView2 that doesn't tell the page.
+  window.ivarenShown = (on) => {
+    shown = on;
+    if (!on) document.querySelector("dialog[open]")?.close();
+    sync();
+  };
   update({ kind: "starting" });
-  connect();
-  loop.start();
+  sync();
+  return {
+    run(on) {
+      running = on;
+      sync();
+    },
+    show(state) {
+      if (state) Object.assign(session, { online: true, state, heard: false, confirm: null, activity: null });
+      update({ kind: "mode" });
+    },
+  };
 }

@@ -20,18 +20,18 @@ class P:
         pass
 
 
-async def test_arc_page_and_fonts_served():
+async def test_display_page_and_fonts_served():
     from aiohttp.test_utils import TestClient, TestServer
     client = TestClient(TestServer(create_app(P(), port=8765, key="k")), headers={"Host": "127.0.0.1:8765"})
     await client.start_server()
-    r = await client.get("/arc")
+    r = await client.get("/display")
     assert r.status == 200
     html = await r.text()
-    assert "Ivaren display" in html and "arc.js" in html and "arc.css" in html
+    assert "Ivaren display" in html and "display.js" in html and "display.css" in html
     for f in ("lexend.woff2", "OFL.txt"):
         assert (await client.get(f"/static/fonts/{f}")).status == 200
-    assert "duet.css" in html
-    css = (STATIC / "duet.css").read_text(encoding="utf-8")
+    assert "base.css" in html
+    css = (STATIC / "base.css").read_text(encoding="utf-8")
     await client.close()
     assert "Lexend" in css and "http" not in css.replace("http://www.w3.org", "")  # no CDN
 
@@ -59,7 +59,7 @@ def test_snapshot_clock_offset_is_independent_of_browser_timezone(tmp_path):
 def test_pages_use_utc_clock():
     js = (STATIC / "live.js").read_text(encoding="utf-8")
     assert "clock_offset_minutes" in js and "getUTCHours" in js and "getHours()" not in js
-    for name in ("arc.js", "hud.js"):
+    for name in ("display.js", "app.js"):
         assert "localTime(" in (STATIC / name).read_text(encoding="utf-8")
 
 

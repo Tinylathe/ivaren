@@ -1,196 +1,180 @@
-body {
-  overflow: hidden;
-}
 [data-mode="hidden"] main {
   display: none;
 }
 main {
   height: 100%;
-  display: flex;
-  align-items: center;
 }
-:is([data-mode="strip"], [data-mode="pill"]) main {
-  background: #281f35;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font-size: 14px;
-  gap: 13px;
-  padding: 0 18px;
-}
-[data-mode="pill"] h1 {
-  font-size: 14px;
-  letter-spacing: normal;
-  line-height: 1.45;
-  font-weight: 700;
-}
-[data-mode="pill"] canvas {
-  width: 46px;
-}
-[data-mode="pill"] main {
-  gap: 6px;
-  padding: 0 8px;
-}
-[data-mode="pill"] main > div {
+.words {
   flex: 1;
 }
-[data-mode="pill"] h1 {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+#hint {
+  color: var(--dim);
 }
-[data-mode="pill"] button {
-  position: static;
-  padding: 0 9px;
-  flex: none;
-  min-width: 44px;
-  font-size: 13px;
-  -webkit-app-region: no-drag;
+
+/* Small bar at the top of the screen, and the pill in the corner after signing in to Windows */
+:is([data-mode="strip"], [data-mode="pill"]) {
+  font-size: 0.875rem;
 }
-[data-mode="pill"] small {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+:is([data-mode="strip"], [data-mode="pill"]) main,
+[data-mode="strip"] .status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
-[data-mode="strip"] header {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+:is([data-mode="strip"], [data-mode="pill"]) main {
+  padding: 0 0.875rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
 }
-[data-mode="strip"] :is(#notice, #captions, button),
-body:not([data-mode="strip"]) #wave {
+[data-mode="strip"] :is(header, #captions, #notice) {
   display: none;
 }
-[data-mode="strip"] .stage {
-  display: contents;
+[data-mode="strip"] :is(.status, .words) {
+  flex: 1;
 }
-[data-mode="strip"] .center {
-  flex-direction: row;
-  justify-content: flex-start;
-  text-align: left;
+[data-mode="strip"] .words {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 [data-mode="strip"] #loop {
-  width: 42px;
+  width: 5rem;
+  height: 1.75rem;
+  flex: none;
 }
-[data-mode="strip"] .center #state {
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: normal;
+[data-mode="strip"] #state {
+  font-size: 0.9375rem;
+  font-weight: 550;
+  color: var(--tone);
   white-space: nowrap;
+  flex: none;
 }
-[data-mode="strip"] #hint {
-  margin-left: auto;
-  font-size: 14px;
-  line-height: 1.2;
+:is([data-mode="strip"], [data-mode="pill"]) :is(#hint, h1) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
 }
-[data-mode="strip"] #wave {
-  width: 114px;
-  height: 24px;
-  flex: 0 1 114px;
+[data-mode="pill"] main {
+  gap: 0.375rem;
+  padding: 0 0.5rem;
 }
-:is([data-state="working"], [data-state="confirm"], [data-state="offline"]) #wave {
-  display: none;
+[data-mode="pill"] #loop {
+  width: 3rem;
+  height: 1.75rem;
+  flex: none;
 }
+[data-mode="pill"] h1 {
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+[data-mode="pill"] #hint {
+  font-size: 0.8125rem;
+}
+[data-mode="pill"] button {
+  padding: 0 0.5rem;
+  -webkit-app-region: no-drag;
+}
+
+/* Whole screen, readable from across the room */
 [data-mode="full"] main {
   display: grid;
-  grid-template-columns: 45% 55%;
-  align-items: stretch;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 3vh;
+  width: min(100%, 68rem);
+  margin: auto;
+  padding: 4vh clamp(1rem, 4vw, 4rem);
 }
 header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
+  gap: 1rem;
 }
 h1 {
-  font-size: 26px;
-  letter-spacing: -0.045em;
-  font-weight: 520;
+  font-size: 1.375rem;
+  font-weight: 550;
+  margin-right: auto;
 }
-.badge {
-  width: 36px;
+header time {
+  font-size: 1.125rem;
 }
-time {
-  margin-left: auto;
-  font-size: 16px;
+[data-mode="full"] .status {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 3rem);
 }
-.stage {
-  padding: 5vh 3.6vw;
+[data-mode="full"] #loop {
+  width: min(24rem, 40vw);
+  height: clamp(4rem, 16vh, 9rem);
+}
+[data-mode="full"] #state {
+  font-size: clamp(1.5rem, 3vw, 2.5rem);
+  font-weight: 550;
+  color: var(--tone);
+}
+[data-mode="full"] #hint {
+  font-size: 1.125rem;
 }
 #captions {
-  margin: 14vh 5vw;
   overflow: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   scrollbar-width: thin;
-  display: flex;
-  flex-direction: column;
-  justify-content: safe center;
-  gap: 4vh;
+  scrollbar-color: var(--edge) transparent;
 }
-#you,
-#reply {
-  flex: none;
+#captions p {
+  max-width: 46rem;
 }
-#you:empty,
-#reply:empty,
-#notice:empty {
+#captions p + p:not(:empty) {
+  margin-top: 1.75rem;
+}
+:is(#you, #reply, #notice):empty {
   display: none;
 }
 #you {
-  font-size: clamp(22px, 2.1vw, 36px);
-  color: #e3d9eb;
-  letter-spacing: -0.035em;
+  font-size: 1.25rem;
+  color: var(--dim);
 }
 #reply {
-  font-size: clamp(29px, 3vw, 54px);
-  line-height: 1.25;
-  letter-spacing: -0.045em;
-  font-weight: 410;
+  font-size: clamp(1.375rem, 2.2vw, 2rem);
+  line-height: 1.4;
 }
-#you:before,
-#reply:before {
+:is(#you, #reply)::before {
   display: block;
-  font-size: 16px;
-  font-weight: 450;
-  letter-spacing: normal;
-  margin-bottom: 12px;
+  font-size: 1rem;
+  font-weight: 500;
+  margin-bottom: 0.25rem;
 }
-#you:before {
+#you::before {
   content: "You";
-  color: var(--violet);
+  color: var(--ink);
 }
-#reply:before {
+#reply::before {
   content: "Ivaren";
-  color: var(--accent);
+  color: var(--lime);
 }
 #notice {
-  position: absolute;
-  bottom: 3vh;
-  right: 5vw;
-  width: 45vw;
   max-height: 24vh;
   overflow: auto;
   overflow-wrap: anywhere;
-  background: #fff0c4;
-  color: #422a07;
-  padding: 14px;
-  border-radius: 18px;
+  padding: 1rem 1.25rem;
+  font-size: 1.25rem;
+  border: 1px solid var(--lime);
+  border-radius: var(--radius);
 }
-main:has(#notice:not(:empty)) #captions {
-  margin-bottom: 29vh;
+[data-state="confirm"] #notice {
+  background: var(--amber);
+  color: var(--on-amber);
+  border-color: transparent;
 }
-button {
-  position: absolute;
-  right: 5vw;
-  top: 5vh;
-  min-height: 44px;
-  border: 1px solid #927f9b;
-  background: var(--surface);
-  color: inherit;
-  border-radius: 24px;
-  padding: 0 19px;
-  font: 450 14px var(--font);
-  cursor: pointer;
+@media (max-width: 40rem) {
+  [data-mode="full"] .status {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  [data-mode="full"] #loop {
+    width: 100%;
+  }
 }

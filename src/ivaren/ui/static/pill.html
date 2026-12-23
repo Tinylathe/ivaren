@@ -3,26 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
     <title>Ivaren pill</title>
-    <link rel="stylesheet" href="/static/duet.css" />
-    <link rel="stylesheet" href="/static/arc.css" />
+    <link rel="stylesheet" href="/static/base.css" />
+    <link rel="stylesheet" href="/static/display.css" />
     <script defer src="/static/key.js"></script>
-    <script defer src="/static/loop.js"></script>
+    <script defer src="/static/spindle.js"></script>
     <script defer src="/static/live.js"></script>
-    <script defer src="/static/arc.js"></script>
+    <script defer src="/static/display.js"></script>
   </head>
   <body data-mode="pill">
     <main>
-      <canvas id="loop" aria-hidden="true"></canvas>
-      <div>
-        <h1>
-          Ivaren ·
-          <span id="state" role="status"></span>
-        </h1>
-        <small id="hint"></small>
+      <canvas id="loop" class="spindle" aria-hidden="true"></canvas>
+      <div class="words">
+        <h1>Ivaren · <span id="state" role="status"></span></h1>
+        <p id="hint"></p>
       </div>
-      <button id="hide" data-window="hide_dashboard" title="Hide to tray and keep listening">Hide</button>
-      <button id="quit" data-window="quit" title="Stop listening and exit Ivaren">Quit</button>
+      <button id="hide" data-window="hide_dashboard" title="Hide to tray. Ivaren keeps listening">Hide</button>
+      <button id="quit" data-window="quit" title="Quit Ivaren. It stops listening">Quit</button>
     </main>
   </body>
 </html>

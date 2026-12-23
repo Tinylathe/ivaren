@@ -1,4 +1,4 @@
-"""Local dashboard server (127.0.0.1 only): static HUD, JSON snapshot, websocket event stream, actions.
+"""Local dashboard server (127.0.0.1 only): static pages, JSON snapshot, websocket event stream, actions.
 
 Any program on the PC can reach 127.0.0.1, so everything that shows or changes something needs a key that is made
 anew at each start. Ivaren's own windows get it in the part of their address after "#", which browsers never send.
@@ -64,8 +64,8 @@ def create_app(provider, port: int, key: str) -> web.Application:
     async def pill(_):
         return web.FileResponse(STATIC / "pill.html")
 
-    async def arc(_):
-        return web.FileResponse(STATIC / "arc.html")
+    async def display(_):
+        return web.FileResponse(STATIC / "display.html")
 
     async def snapshot(request):
         if "live" in request.query:
@@ -118,7 +118,7 @@ def create_app(provider, port: int, key: str) -> web.Application:
     app.on_response_prepare.append(no_framing)
     app.router.add_get("/", index)
     app.router.add_get("/pill", pill)
-    app.router.add_get("/arc", arc)
+    app.router.add_get("/display", display)
     app.router.add_get("/api/snapshot", snapshot)
     app.router.add_get("/api/{kind:vitals|weather}", reading)
     app.router.add_post("/api/action", action)

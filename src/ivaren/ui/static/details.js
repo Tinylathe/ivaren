@@ -1,7 +1,7 @@
 "use strict";
 
-// Details are rendered only while open. Replacing live readings must not
-// collapse an expanded conversation or steal focus from the dialog.
+// History and Details are only filled and refreshed while they are open. Replacing live readings must not
+// collapse an open conversation or steal the focus.
 const percent = (n) => Math.round(n) + "%";
 const amount = (n) =>
   n >= 1e12
@@ -15,9 +15,9 @@ function pair(label, value) {
   row.append(node("span", label), node("b", value));
   return row;
 }
-function meter(value) {
+function meter(value, limit = true) {
   const bar = node("div", "", "meter");
-  const fill = node("i", "", value >= 95 ? "critical" : value >= 80 ? "high" : "");
+  const fill = node("i", "", !limit ? "" : value >= 95 ? "critical" : value >= 80 ? "high" : "");
   fill.style.width = Math.max(0, Math.min(100, value)) + "%";
   bar.append(fill);
   return bar;
@@ -48,7 +48,8 @@ function usage() {
 
 let recentStamp;
 function memory() {
-  const m = session.memory || {},
+  if (!session.memory) return $("memory").replaceChildren(node("p", "Reading…", "dim"));
+  const m = session.memory,
     n = session.nightly || {},
     files = m.rag || {};
   const box = $("memory");
@@ -58,7 +59,7 @@ function memory() {
   if (n.total)
     box.append(
       pair("Progress", n.done + " of " + n.total + " · " + (n.skipped || 0) + " skipped"),
-      meter((100 * (n.done + (n.skipped || 0))) / n.total),
+      meter((100 * (n.done + (n.skipped || 0))) / n.total, false),
     );
   const recent = $("recent");
   const conversations = m.conversations || [];
@@ -72,16 +73,22 @@ function memory() {
         label = node("span", c.title);
       label.append(node("small", localTime(c.started_at ?? c.ts, true)));
       title.append(icon("down"), label);
-      row.append(title, node("p", c.summary || "No summary available."));
+      row.append(
+        title,
+        node("p", c.summary || "No summary."),
+        node("p", "To go on, say “Hey Ivaren, continue our conversation about " + c.title + "”.", "dim"),
+      );
       return row;
     }),
   );
-  if (!conversations.length) recent.textContent = "No saved conversations.";
+  if (!conversations.length)
+    recent.append(node("p", "Nothing here yet. Ivaren adds a short summary when a conversation is over.", "dim"));
 }
 
 function weather() {
   const box = $("weather"),
     w = session.weather;
+  box.hidden = !w;
   box.replaceChildren();
   if (!w) return;
   box.append(
@@ -104,14 +111,12 @@ function weather() {
 }
 
 function clock() {
-  if (!panel.open || document.hidden) return;
   const date = new Date(Date.now() + session.offset * 60000);
   const h = date.getUTCHours();
   const greeting = h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  say("greeting", greeting + ", sir.");
+  say("greeting", greeting + ".");
   say("clock", localTime(undefined, true) + date.toISOString().slice(16, 19));
 }
-setInterval(clock, 1000);
 
 const cpuHistory = [];
 function trend(values, labels, max) {
@@ -145,7 +150,7 @@ function vitals() {
   const box = $("vitals"),
     v = session.vitals;
   if (!v) {
-    box.textContent = "No readings yet.";
+    box.textContent = "Reading…";
     return;
   }
   $("cpu").replaceChildren(
@@ -175,12 +180,13 @@ function vitals() {
 
 function stats() {
   const box = $("stats");
+  if (!session.tier_mix) return box.replaceChildren(node("p", "Reading…", "dim"));
   box.replaceChildren();
   const mix = Object.entries(session.tier_mix || {});
   const total = mix.reduce((sum, [, count]) => sum + count, 0);
   if (total) box.append(pair("Total requests", total));
   for (const [name, n] of mix)
-    box.append(pair(name, n + " · " + percent((100 * n) / total)), meter((100 * n) / total));
+    box.append(pair(name, n + " · " + percent((100 * n) / total)), meter((100 * n) / total, false));
   const last = session.recent?.[0];
   if (last) box.append(pair("Last model", last.model));
   const points = session.latency || [];
@@ -220,14 +226,14 @@ function logEntry(e) {
     tool: "Action",
   };
   description.append(node("b", titles[e.kind] || e.kind), node("small", e.text));
-  row.append(icon("activity"), description, node("time", localTime(e.ts)));
+  row.append(description, node("time", localTime(e.ts)));
   return row;
 }
 
 function renderNotes() {
   const notes = session.notes;
   $("notes").hidden = !notes;
-  say("notes", notes?.obsidian ? "Open my notes in Obsidian" : "Open my notes");
+  if (notes) say("notes", notes.obsidian ? "Open in Obsidian" : "Open the folder");
   say("notes-path", notes?.path || "");
 }
 function renderDetails() {
@@ -240,12 +246,27 @@ function renderDetails() {
   vitals();
   stats();
   $("log").replaceChildren(...(session.log || []).slice(-60).reverse().map(logEntry));
+}
+let timers = [];
+function openDetails() {
+  renderDetails();
   refreshDetails();
+  if (panel.dataset.view === "history") return;
   poll("vitals");
   poll("weather");
+  timers = [
+    setInterval(clock, 1000),
+    setInterval(() => poll("vitals"), 2000),
+    setInterval(() => poll("weather"), 60000),
+    setInterval(refreshDetails, 15000),
+  ];
+}
+function closeDetails() {
+  timers.forEach(clearInterval);
+  timers = [];
 }
 
-// Only the open Details dialog needs process enumeration and weather.
+// Listing processes and asking for the weather costs something: only while Details is open.
 const polling = new Set();
 async function poll(kind) {
   if (!panel.open || document.hidden || !session.online || polling.has(kind)) return;
@@ -260,8 +281,6 @@ async function poll(kind) {
     polling.delete(kind);
   }
 }
-setInterval(() => poll("vitals"), 2000);
-setInterval(() => poll("weather"), 60000);
 
 // Snapshot-only data, deliberately kept separate from the live turn.
 async function refreshDetails() {
@@ -279,7 +298,6 @@ async function refreshDetails() {
     /* The socket handles connection status and recovery. */
   }
 }
-setInterval(refreshDetails, 15000);
 function updateDetails(e) {
   if (e.kind === "vitals" && e.vitals) {
     const date = new Date((e.ts || Date.now() / 1000) * 1000 + session.offset * 60000);

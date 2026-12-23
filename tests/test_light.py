@@ -215,10 +215,10 @@ def test_the_full_display_changes_outside_the_listening_thread():
     app = DesktopApp(load_config(user=False))
     app.hud, threads, done = Mock(), [], threading.Event()
 
-    def change(w, mode):
-        threads.append((threading.current_thread(), mode))
+    def change(w, mode, opening):
+        threads.append((threading.current_thread(), mode, opening))
         done.set()
     app._change_hud = change
     app.on_hud_event({"kind": "state", "state": "listening"})
     assert done.wait(2)
-    assert threads[0][0] is not threading.current_thread() and threads[0][1] == "full"
+    assert threads[0][0] is not threading.current_thread() and threads[0][1:] == ("full", True)

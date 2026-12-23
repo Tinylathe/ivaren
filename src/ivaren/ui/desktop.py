@@ -95,10 +95,10 @@ class DesktopApp:
         with self._hud_apply_lock:  # one at a time, and always the newest mode
             mode = self.hud_ctl.mode
             if self.hud and mode != self._hud_shown:
-                self._hud_shown = mode
-                self._change_hud(self.hud, mode)
+                was, self._hud_shown = self._hud_shown, mode
+                self._change_hud(self.hud, mode, was == "hidden")
 
-    def _change_hud(self, w, mode: str) -> None:
+    def _change_hud(self, w, mode: str, opening: bool = False) -> None:
         try:
             if mode == "hidden":
                 rest.hide(w)
@@ -115,7 +115,9 @@ class DesktopApp:
             else:
                 w.resize(STRIP_W, STRIP_H)
                 w.move(sc.x + (sc.width - STRIP_W) // 2, sc.y + 8)
-            w.evaluate_js(f"window.ivarenMode && window.ivarenMode('{mode}')")
+            # The page rested while hidden: tell it what is going on, so its first picture is right.
+            state = {"full": "'listening'", "strip": "'working'"}[mode] if opening else "null"
+            w.evaluate_js(f"window.ivarenMode && window.ivarenMode('{mode}', {state})")
             import ctypes
             u = ctypes.windll.user32
             hwnd = int(w.native.Handle.ToInt64())
