@@ -48,6 +48,11 @@ class MicStream:
         if q in self._subs:
             self._subs.remove(q)
 
+    @property
+    def problem(self) -> str | None:
+        """Why there is no sound, for the window."""
+        return self._last_error if self.status == "lost" else None
+
     # -- lifecycle -----------------------------------------------------
     def start(self) -> None:
         self._running = True

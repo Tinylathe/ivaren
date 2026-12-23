@@ -14,11 +14,18 @@ def log_request(path: Path, **fields) -> dict:
     return record
 
 
+TAIL_BYTES = 512 * 1024  # the log grows for ever; the window only shows the newest requests
+
+
 def read_requests(path: Path, limit: int = 200) -> list[dict]:
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
+        with path.open("rb") as f:
+            start = max(0, f.seek(0, 2) - TAIL_BYTES)
+            f.seek(start)
+            lines = f.read().decode("utf-8", errors="replace").split("\n")
     except OSError:
         return []
+    lines = [line for line in lines[1 if start else 0:] if line.strip()][-limit:]  # the first line may be cut
     out = []
     for line in lines:
         try:

@@ -15,6 +15,7 @@ DEFAULT_NAME = "Local\\IvarenVoiceAssistant"
 SHOW_NAME = "Local\\IvarenShowWindow"
 EVENT_MODIFY_STATE = 0x0002
 WAIT_OBJECT_0 = 0
+WAIT_MS = 2000  # a request ends the wait at once; this only decides how soon the thread notices a stop
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _k32.CreateMutexW.restype = ctypes.c_void_p
@@ -53,7 +54,7 @@ def on_show_request(show: Callable[[], None], stop: threading.Event, name: str =
     def wait():
         try:
             while not stop.is_set():
-                if _k32.WaitForSingleObject(handle, 500) == WAIT_OBJECT_0 and not stop.is_set():
+                if _k32.WaitForSingleObject(handle, WAIT_MS) == WAIT_OBJECT_0 and not stop.is_set():
                     try:
                         show()
                     except Exception:

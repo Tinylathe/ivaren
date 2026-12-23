@@ -42,7 +42,7 @@ class HangWatch:
             self.hung = True
             self.dump(thread_stacks())
 
-    def run(self, stop: threading.Event, interval: float = 2.0) -> None:
+    def run(self, stop: threading.Event, interval: float = 5.0) -> None:
         while not stop.wait(interval):
             self.check()
 

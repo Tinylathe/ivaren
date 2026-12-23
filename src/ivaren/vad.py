@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import sys
+import types
 from collections import deque
 from typing import Protocol
 
@@ -15,6 +17,20 @@ class Vad(Protocol):
     def predict(self, frame: np.ndarray) -> float: ...
 
 
+def skip_training_code() -> None:
+    """openWakeWord's package also imports its training code, and with it scikit-learn and scipy: about 77 MB and
+    0.7 s that listening never uses. Call this before the first import of openwakeword."""
+    name = "openwakeword.custom_verifier_model"
+    if "openwakeword" in sys.modules or name in sys.modules:
+        return
+
+    def train_custom_verifier(*_, **__):
+        raise RuntimeError("Ivaren leaves openWakeWord's training code out")
+    stub = types.ModuleType(name)
+    stub.train_custom_verifier = train_custom_verifier
+    sys.modules[name] = stub
+
+
 class SileroVad:
     """Feeds openWakeWord's Silero model exact 512-sample windows (1280-sample frames don't divide evenly)
     and returns the highest window score in each frame."""
@@ -22,6 +38,7 @@ class SileroVad:
 
     def __init__(self, inner=None) -> None:
         if inner is None:
+            skip_training_code()
             from openwakeword.vad import VAD
             inner = VAD()
         self.inner = inner

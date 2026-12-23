@@ -66,6 +66,49 @@ class RagStore:
         return {"chunks": len(data), "items": len(items), "by_kind": by_kind}
 
 
+NO_COUNTS = {"chunks": 0, "items": 0, "by_kind": {}}
+
+
+def _changed_at(directory: Path) -> int:
+    """LanceDB adds a file here with every change."""
+    versions = directory / f"{TABLE}.lance" / "_versions"
+    try:
+        return versions.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def rag_counts(directory: Path) -> dict:
+    """What is in the index, for the window. LanceDB takes 90 MB and over a second to load, so another process
+    counts, once after each change, and leaves the result in a small file. Slow the first time: call in a thread."""
+    import json
+    import subprocess
+    import sys
+    at, file = _changed_at(directory), directory.with_name("rag_counts.json")
+    if not at:
+        return NO_COUNTS
+
+    def read() -> dict | None:
+        try:
+            saved = json.loads(file.read_text(encoding="utf-8"))
+            return saved["counts"] if saved["at"] == at else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+    counts = read()
+    if counts is None:
+        subprocess.run([sys.executable, "-m", "ivaren.memory.rag", str(directory), str(file)], timeout=60,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        counts = read()
+    return counts or NO_COUNTS
+
+
+def _write_counts(directory: Path, file: Path) -> None:
+    import json
+    at = _changed_at(directory)
+    file.write_text(json.dumps({"at": at, "counts": RagStore(directory).stats()}), encoding="utf-8")
+
+
 def make_rag_search(directory: Path, embed_model: str, base: str = "http://127.0.0.1:11434"):
     """Synchronous search(query, k) for the memory_search tool. Returns [] if Ollama or the index is missing."""
     import json
@@ -83,3 +126,8 @@ def make_rag_search(directory: Path, embed_model: str, base: str = "http://127.0
             return []
         return RagStore(directory).search(vec, k)
     return search
+
+
+if __name__ == "__main__":
+    import sys
+    _write_counts(Path(sys.argv[1]), Path(sys.argv[2]))
