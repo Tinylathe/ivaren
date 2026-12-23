@@ -179,21 +179,17 @@ def test_mute_in_the_tray_works_while_ivaren_is_still_starting(tmp_path):
     assistant.set_muted.assert_called_once_with(True)
 
 
-@pytest.mark.parametrize("case", ["tray", "window", "unmuted while connecting"])
-async def test_a_mute_chosen_while_loading_holds_before_anything_is_heard(case, monkeypatch, tmp_path):
+@pytest.fixture
+def core(monkeypatch, tmp_path):
     """The real amain, window object and server, without a microphone, voice models or an AI."""
     import argparse
     import dataclasses
-    import json
     import socket
-    import urllib.request
     from types import SimpleNamespace
     from unittest.mock import Mock
     from ivaren import __main__ as main
-    from ivaren.assistant import EchoResponder
     from ivaren.audio import mic as mic_module
     from ivaren.config import load_config
-    from ivaren.ui.desktop import DesktopApp
 
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -201,14 +197,11 @@ async def test_a_mute_chosen_while_loading_holds_before_anything_is_heard(case, 
     cfg = load_config(user=False)
     cfg = dataclasses.replace(cfg, ui=dataclasses.replace(cfg.ui, port=port), paths=dataclasses.replace(
         cfg.paths, **{f.name: tmp_path / f.name for f in dataclasses.fields(cfg.paths)}))
-    loop, muted_when_first_heard, connected = asyncio.get_running_loop(), [], asyncio.Event()
-    app = DesktopApp(cfg)
-    app.tray = Mock()
-    app.loop_thread = SimpleNamespace(call_soon=loop.call_soon_threadsafe)
-    app._windows_ready.set()
 
     class Mic:
         level, status, on_status = 0.0, "ok", None
+        listening = threading.Event()
+        on_subscribe = staticmethod(lambda: None)
 
         def __init__(self, *a, **kw): pass
         def start(self): pass
@@ -216,11 +209,37 @@ async def test_a_mute_chosen_while_loading_holds_before_anything_is_heard(case, 
         def unsubscribe(self, q): pass
 
         def subscribe(self):  # the assistant starts to listen
-            muted_when_first_heard.append(app.assistant.muted)
+            self.on_subscribe()
+            self.listening.set()
             return asyncio.Queue()
 
+    monkeypatch.setattr(os, "startfile", lambda path: None, raising=False)  # Windows only
+    monkeypatch.setattr(main, "load_config", lambda path=None: cfg)
+    monkeypatch.setattr(main, "load_listening", lambda cfg: (object(), Mock()))
+    monkeypatch.setattr(mic_module, "MicStream", Mic)
+    args = argparse.Namespace(config=None, echo=True, no_ui=False, serve=False, simulate=None, out_dir=None)
+    return SimpleNamespace(main=main, cfg=cfg, args=args, mic=Mic)
+
+
+@pytest.mark.parametrize("case", ["tray", "window", "unmuted while connecting"])
+async def test_a_mute_chosen_while_loading_holds_before_anything_is_heard(case, core, monkeypatch):
+    import json
+    import urllib.request
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from ivaren.assistant import EchoResponder
+    from ivaren.ui.desktop import DesktopApp
+
+    loop, muted_when_first_heard, connected = asyncio.get_running_loop(), [], asyncio.Event()
+    app = DesktopApp(core.cfg)
+    app.tray = Mock()
+    app.loop_thread = SimpleNamespace(call_soon=loop.call_soon_threadsafe)
+    app._windows_ready.set()
+    core.mic.on_subscribe = staticmethod(lambda: muted_when_first_heard.append(app.assistant.muted))
+
     def window_says(action):
-        request = urllib.request.Request(f"http://127.0.0.1:{port}/api/action", json.dumps({"action": action}).encode(),
+        url = f"http://127.0.0.1:{core.cfg.ui.port}/api/action"
+        request = urllib.request.Request(url, json.dumps({"action": action}).encode(),
                                          {"X-Ivaren-Key": app.key, "Content-Type": "application/json"})
         urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5)
 
@@ -233,13 +252,9 @@ async def test_a_mute_chosen_while_loading_holds_before_anything_is_heard(case, 
 
     async def close(): pass
     connections = SimpleNamespace(begin=connected.wait, in_use="ai", snapshot=dict, close=close)
-    monkeypatch.setattr(os, "startfile", lambda path: None, raising=False)  # Windows only
-    monkeypatch.setattr(main, "load_config", lambda path=None: cfg)
-    monkeypatch.setattr(main, "load_listening", load)
-    monkeypatch.setattr(main, "build_responder", lambda *a: (Echo(), connections))
-    monkeypatch.setattr(mic_module, "MicStream", Mic)
-    args = argparse.Namespace(config=None, echo=True, no_ui=False, serve=False, simulate=None, out_dir=None)
-    core = asyncio.create_task(main.amain(args, app))
+    monkeypatch.setattr(core.main, "load_listening", load)
+    monkeypatch.setattr(core.main, "build_responder", lambda *a: (Echo(), connections))
+    running = asyncio.create_task(core.main.amain(core.args, app))
     try:
         if case == "unmuted while connecting":
             await wait_until(lambda: app.provider and app.provider.assistant, 5)
@@ -253,6 +268,69 @@ async def test_a_mute_chosen_while_loading_holds_before_anything_is_heard(case, 
         await wait_until(lambda: app.tray.set_state.call_args and app.tray.set_state.call_args.args == (
             "muted" if muted else "idle",))
     finally:
-        core.cancel()
+        running.cancel()
         with contextlib.suppress(asyncio.CancelledError):
-            await core
+            await running
+
+
+@pytest.mark.parametrize("breaks", [True, False], ids=["loading fails", "normal quit"])
+def test_a_failure_behind_the_open_window_is_logged_and_shown(breaks, core, monkeypatch, capsys):
+    import logging
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from ivaren.ui import desktop
+
+    destroyed = threading.Event()
+
+    class Event:
+        def __iadd__(self, handler): return self
+
+    def create_window(*a, **kw):
+        window = MagicMock(native=None)
+        window.events = SimpleNamespace(**{n: Event() for n in ("closing", "loaded", "minimized", "restored", "maximized")})
+        window.destroy.side_effect = destroyed.set
+        return window
+
+    def start(**kw):  # the window thread, until the windows are gone
+        if not breaks:
+            assert core.mic.listening.wait(5)
+            app.quit()
+        assert destroyed.wait(5)
+
+    def load(cfg):
+        if breaks:
+            raise RuntimeError("the wake word model is damaged")
+        return object(), MagicMock()
+
+    close = core.main._Dashboard.close
+
+    async def slow_close(self):  # the windows are gone before the core has finished
+        await asyncio.sleep(0.3)
+        await close(self)
+
+    monkeypatch.setitem(sys.modules, "webview", SimpleNamespace(create_window=create_window, start=start, screens=[]))
+    monkeypatch.setitem(sys.modules, "ivaren.single_instance", SimpleNamespace(on_show_request=lambda *a: None))
+    monkeypatch.setattr(desktop, "Tray", MagicMock())
+    monkeypatch.setattr(desktop.DesktopApp, "_start_hang_watch", lambda self, stop: None)
+    monkeypatch.setattr(core.main, "load_listening", load)
+    monkeypatch.setattr(core.main._Dashboard, "close", slow_close)
+    root = logging.getLogger()
+    before, level = list(root.handlers), root.level
+    core.main.setup_logging(core.cfg, False)
+    app = desktop.DesktopApp(core.cfg)
+    try:
+        if breaks:
+            with pytest.raises(RuntimeError, match="damaged"):  # to the console, and exit code 1
+                app.run(lambda d: core.main.amain(core.args, d))
+        else:
+            assert app.run(lambda d: core.main.amain(core.args, d)) == 0
+    finally:
+        for handler in [h for h in root.handlers if h not in before]:
+            root.removeHandler(handler)
+            handler.close()
+        root.setLevel(level)
+    written = (core.cfg.paths.logs / "ivaren.log").read_text(encoding="utf-8")
+    assert ("ERROR __main__.amain" in written and "RuntimeError" in written) is breaks
+    assert ("ERROR" in written) is breaks
+    assert "Ivaren stopped" not in capsys.readouterr().err  # the console shows the traceback once, not twice

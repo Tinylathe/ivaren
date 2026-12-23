@@ -351,5 +351,10 @@ class DesktopApp:
         finally:
             stop_watch.set()
             self.tray.stop()
+            if self._closing and not self._quitting:
+                # The core closed the windows and is still cleaning up. A cancel now would lose its error.
+                self.loop_thread.thread.join(20)
             self.loop_thread.stop()
-        return 1 if self.loop_thread.error and not self._quitting else 0
+        if self.loop_thread.error and not self._quitting:
+            raise self.loop_thread.error  # traceback on the console and exit code 1
+        return 0

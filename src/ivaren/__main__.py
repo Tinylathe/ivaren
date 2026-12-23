@@ -37,6 +37,7 @@ def setup_logging(cfg, verbose: bool) -> None:
         sh = logging.StreamHandler()
         sh.setFormatter(fmt)
         sh.setLevel(logging.INFO if verbose else logging.WARNING)
+        sh.addFilter(lambda record: not getattr(record, "file_only", False))
         root.addHandler(sh)
 
 
@@ -195,6 +196,10 @@ async def amain(args, desktop=None) -> int:
             desktop.provider = dashboard and dashboard.provider
             desktop.ready.set()  # the window can open now and says that Ivaren is starting
         return await run_core(args, cfg, bus, key, dashboard, desktop)
+    except Exception:
+        # For logs\ivaren.log only: the error goes on to the caller, which shows it on the console.
+        log.error("Ivaren stopped on an error", exc_info=True, extra={"file_only": True})
+        raise
     finally:
         if desktop:
             desktop.close_windows()
