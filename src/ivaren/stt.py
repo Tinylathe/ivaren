@@ -8,6 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
+# The model does not know the name. The other names keep it from hearing Ivan or Evan as Ivaren.
+HINT = "Hey Ivaren. Hey Ivan. Hey Evan. Hey Aaron."
+
 
 class Transcriber:
     def __init__(self, model: str = "small.en", compute_type: str = "int8", models_dir: Path | None = None,
@@ -27,8 +30,10 @@ class Transcriber:
     def _run(self, audio: np.ndarray) -> str:
         pcm = audio.astype(np.float32) / 32768.0
         segments, _ = self.model.transcribe(pcm, language="en", beam_size=self.beam_size, vad_filter=False,
-                                            condition_on_previous_text=False, without_timestamps=True)
-        return " ".join(s.text.strip() for s in segments).strip()
+                                            condition_on_previous_text=False, without_timestamps=True,
+                                            hotwords=HINT)
+        # Noise comes out as "Hey." because of the hint. The model's own scores tell it from speech.
+        return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.3 or s.avg_logprob > -0.5).strip()
 
     async def transcribe(self, audio: np.ndarray) -> str:
         return await asyncio.get_running_loop().run_in_executor(None, self._run, audio)

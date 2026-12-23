@@ -1,6 +1,6 @@
 import numpy as np
 
-from ivaren.wake import WakeDetector
+from ivaren.wake import WakeDetector, own_model
 
 
 class StubModel:
@@ -9,7 +9,7 @@ class StubModel:
         self.resets = 0
 
     def predict(self, frame):
-        return {"hey_ivaren_v0.1": self.score}
+        return {"hey_ivaren": self.score}
 
     def reset(self):
         self.resets += 1
@@ -58,3 +58,12 @@ def test_reset_clears_model_state():
     d, m = det()
     d.reset()
     assert m.resets == 1
+
+
+def test_another_wake_word_can_be_anywhere_on_the_pc(tmp_path):
+    """docs/wake-word.md: the full path, without .onnx."""
+    file = tmp_path / "hey_computer.onnx"
+    file.write_bytes(b"model")
+    assert own_model(file.with_suffix("").as_posix()) == file
+    assert own_model((tmp_path / "missing").as_posix()) is None
+    assert own_model("alexa") is None  # openWakeWord's own

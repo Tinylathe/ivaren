@@ -14,6 +14,8 @@ from ivaren.ui.tray import STATE_COLORS, make_icon
     ("hide the dashboard", "hide_dashboard"), ("close dashboard", "hide_dashboard"),
     ("hide Ivaren", "hide_dashboard"), ("quit", "quit"), ("Please close Ivaren.", "quit"),
     ("Quit Ivaren!", "quit"), ("don't quit", None), ("close Ivaren notes", None),
+    ("Close Evarin!", "quit"), ("Please close Avarin.", "quit"), ("Exit Avarin", "quit"), ("hide Ivarin", "hide_dashboard"),
+    ("close Ivan", None), ("close Aaron", None), ("quit Warren", None), ("close everyone", None), ("hide the variant", None),
     ("go to sleep", "mute"), ("Mute.", "mute"), ("stop listening", "mute"),
     ("what's on my dashboard at work?", None), ("mute the TV in the living room", None), ("hello", None),
 ])

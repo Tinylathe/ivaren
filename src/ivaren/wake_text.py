@@ -4,10 +4,13 @@ from __future__ import annotations
 import re
 
 _FILLER = r"(?:uh|um|so|oh|ah|well)"
-_HEY = r"(?:hey|hay|hei|ey|hi|ok|okay|yo|a)"
-_NAME = r"(?:ivaren|ivaren|jervis|javis|jarvas|jarves|jarvi|ivarenh|ivarens|charvis|travis|jarbis|garvis|jaavis)"
-# accented "Hey Ivaren" variants, optionally after one filler word ("Uh, hey Ivaren, ...")
-_WAKE = re.compile(rf"^\W*(?:{_FILLER}\W+)?(?:{_HEY}\W+)?{_NAME}\b\W*(.*)$", re.I | re.S)
+_HEY = r"(?:heya?|hay|hei|ey|hi|ok|okay|yo|a)"
+# The name is made up, so it is written as it sounds: Evarin, Avaren, Yavarren, Ivarens, Varen. No English word fits this.
+NAME = r"(?:(?:[iyea]{1,2}v[aeo]h?rr?[aeiou]|var[ae])n[sd]?)"
+# After "hey" more is allowed ("Hey, Veron", "Hey, a Vahren"). Alone, that could be a person's name.
+_HEY_NAME = rf"{_HEY}\W+(?:{NAME}|(?:(?:a|of)\s)?v[ae]h?rr?[aeio]n[sd]?)"
+# optionally after one filler word ("Uh, hey Ivaren, ...")
+_WAKE = re.compile(rf"^\W*(?:{_FILLER}\W+)?(?:{_HEY_NAME}|{NAME})\b\W*(.*)$", re.I | re.S)
 
 _NOISE = {
     "you", "you.", "thank you", "thank you.", "thanks.", "thanks for watching", "thanks for watching!",
