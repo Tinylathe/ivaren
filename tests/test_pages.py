@@ -104,3 +104,82 @@ const fetch = async () => ({ok:true, json:async () => ({
 """
     subprocess.run(["node"], input=script, encoding="utf-8", check=True, timeout=10)
 
+
+
+# A very small page for app.js: elements keep their children and text, nothing is laid out or drawn.
+APP_PAGE = r"""
+const assert = require("node:assert/strict");
+class Text { constructor(data) { this.data = data; } appendData(more) { this.data += more; } }
+class El {
+  constructor() { this.kids = []; this.dataset = {}; this.style = {}; this.hidden = false; this.value = ""; this.classList = {add() {}}; }
+  get firstChild() { return this.kids[0]; }
+  get lastChild() { return this.kids.at(-1); }
+  get children() { return this.kids.filter((k) => k instanceof El); }
+  get firstElementChild() { if (!this.children[0]) this.append(new El()); return this.children[0]; }
+  get lastElementChild() { return this.children.at(-1) || this.firstElementChild; }
+  get textContent() { return this.kids.map((k) => (k instanceof Text ? k.data : k.textContent)).join(""); }
+  set textContent(text) { this.kids = text ? [new Text(text)] : []; }
+  append(...items) { for (const item of items) this.insertBefore(typeof item === "string" ? new Text(item) : item); }
+  insertBefore(item, next) {
+    item.parent?.kids.splice(item.parent.kids.indexOf(item), 1);
+    item.parent = this;
+    this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, item);
+  }
+  remove() { this.parent?.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = null; }
+  replaceWith(item) { this.parent.insertBefore(item, this); this.remove(); }
+  replaceChildren(...items) { this.kids = []; this.append(...items); }
+  setAttribute() {} hasAttribute() { return false; } toggleAttribute() {} addEventListener() {} focus() {}
+  matches() { return false; }
+}
+const elements = {};
+const document = {
+  body: new El(), hidden: false, activeElement: new El(), fonts: {ready: Promise.resolve()},
+  getElementById: (id) => (elements[id] ??= new El()), createElement: () => new El(), createElementNS: () => new El(),
+  addEventListener() {}, querySelector() {}, querySelectorAll: () => [],
+};
+document.getElementById("chat-input").form = new El();
+const location = {host: "localhost"}, window = {ivarenKey: "k"};
+class ResizeObserver { observe() {} }
+let frames = [];
+const requestAnimationFrame = (draw) => frames.push(draw);
+const updateDetails = () => {}, renderDetails = () => {}, openDetails = () => {}, closeDetails = () => {};
+const createSpindle = () => ({setState() {}, run() {}, setLevels() {}});
+let socket;
+class WebSocket {
+  static OPEN = 1;
+  constructor() { socket = this; this.readyState = 1; }
+  close() { this.readyState = 3; this.onclose?.(); }
+}
+let snapshot = {ts: 1, state: "idle", messages: []};
+const fetch = async () => ({ok: true, json: async () => snapshot});
+"""
+
+
+def run_app_page(steps):
+    """live.js and app.js together in node, with `steps` run after the page is connected."""
+    script = APP_PAGE + "".join((STATIC / name).read_text(encoding="utf-8") for name in ("live.js", "app.js"))
+    script += r"""
+const event = (kind, data) => { socket.onmessage({data: JSON.stringify({kind, ...data})}); frames.splice(0).forEach((draw) => draw()); };
+const shown = () => $("messages").children.map((row) => row.lastChild.textContent);
+(async () => {
+  await socket.onopen();
+""" + steps + r"""
+})().catch(error => {console.error(error);process.exitCode=1;});
+"""
+    subprocess.run(["node"], input=script, encoding="utf-8", check=True, timeout=10)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_retry_is_offered_only_for_the_request_that_failed():
+    run_app_page(r"""
+  event("transcript", {ts: 2, text: "add milk"});
+  event("reply_done", {ts: 3, text: "Done."});
+  event("error", {ts: 4, message: "no text for the follow-up"});
+  assert.equal($("retry").hidden, true);  // "add milk" was answered: sending it again would do it twice
+  event("transcript", {ts: 5, text: "what time is it"});
+  event("reply_delta", {ts: 6, text: "It is"});
+  event("error", {ts: 7, message: "lost the connection"});
+  assert.equal($("retry").hidden, false);
+  $("retry").onclick();
+  assert.deepEqual(shown(), ["add milk", "Done.", "what time is it", "what time is it"]);
+""")

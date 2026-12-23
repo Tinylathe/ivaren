@@ -442,8 +442,9 @@ function render(e) {
       say("announce", e.interrupted ? "Stopped" : "Ivaren replied. " + e.text);
       break;
     case "error": {
-      const last = session.messages.findLast((m) => m.who !== "ivaren");
-      trouble("error", "Something went wrong.", e.message, last?.text);
+      // Try again only for a request that has no answer: an answered one must not run twice.
+      const last = session.messages.at(-1);
+      trouble("error", "Something went wrong.", e.message, last?.who === "ivaren" ? null : last?.text);
       follow(chat);
       break;
     }
