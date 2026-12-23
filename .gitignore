@@ -13,3 +13,4 @@ logs_setup_models.txt
 logs_ollama_pull.txt
 installer/Output/
 !src/ivaren/wake_words/*.onnx
+.move-unfinished

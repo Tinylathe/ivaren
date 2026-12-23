@@ -28,8 +28,11 @@ function Get-IvarenTask([string]$Root) {
 
 function Remove-IvarenShortcut([string[]]$Root, [string]$Name = "Ivaren") {
     # The Desktop shortcut, but only if it opens the copy in this folder.
-    $link = Join-Path ([Environment]::GetFolderPath("Desktop")) "$Name.lnk"
-    if ((Test-Path $link) -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory -in $Root) {
-        Remove-Item $link
-    }
+    $link = Get-DesktopLink $Name
+    if ($link -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory -in $Root) { Remove-Item -LiteralPath $link }
+}
+
+function Get-DesktopLink([string]$Name) {
+    $desktop = [Environment]::GetFolderPath("Desktop")   # empty when Windows can't find it, for example after OneDrive was removed
+    if ($desktop -and (Test-Path -LiteralPath "$desktop\$Name.lnk")) { "$desktop\$Name.lnk" }
 }

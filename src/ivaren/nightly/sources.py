@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from ivaren import old_name
 from ivaren.tools.policy import mentions_keyword
 import re
 import stat
@@ -80,7 +81,7 @@ def iter_sources(cfg, home: Path | None = None) -> Iterator[SourceItem]:
     allowed_claude = [claude / "uploads", claude / "projects"]
     excluded_names = {x.lower() for x in n.exclude_dirs}
     ws_code = _encode(cfg.paths.workspace)
-    ws_suffix = "-" + cfg.paths.workspace.name.lower()
+    ws_suffix = ("-" + cfg.paths.workspace.name.lower(), "-" + old_name.WORKSPACE.lower())
     kinds = {**{e: "image" for e in n.image_ext}, **{e: "document" for e in n.document_ext},
              **{e: "audio" for e in n.audio_ext}}
 

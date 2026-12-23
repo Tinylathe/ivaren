@@ -44,6 +44,7 @@ Ivaren source ZIP. It has no independent checksum or signature. Voice models are
 **To update**, do the same again: your settings, sign-in and memory stay. The app got a new name and a new wake word in
 version 0.4.0. If you have an older version, close Obsidian first. The update then gives your app folder, settings,
 shortcut and notes folder the new name, also in Obsidian. The text of your notes doesn't change.
+An older version in another folder, for example one from git, keeps its own settings and notes.
 
 **To uninstall**, use Windows Settings > Apps > Ivaren. After a terminal install, run
 `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Ivaren\scripts\uninstall.ps1"` (add `-AlsoData` to

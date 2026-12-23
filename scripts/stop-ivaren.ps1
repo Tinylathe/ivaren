@@ -8,7 +8,7 @@ $mine = @($all | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsW
 for ($i = 0; $i -lt $mine.Count; $i++) {
     $p = $mine[$i]
     $mine += @($all | Where-Object { $_.ParentProcessId -eq $p.ProcessId -and $_.Name -like 'python*' -and
-        $_.CommandLine -match '-m\s+ivaren' -and $_.CreationDate -ge $p.CreationDate -and $mine.ProcessId -notcontains $_.ProcessId })
+        $_.CommandLine -match '-m\s+(ivaren|jarvis)' -and $_.CreationDate -ge $p.CreationDate -and $mine.ProcessId -notcontains $_.ProcessId })
 }
 foreach ($p in $mine) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 if ($mine.Count) { Start-Sleep -Milliseconds 800; Write-Host "Ivaren was closed." }

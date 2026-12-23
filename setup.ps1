@@ -15,6 +15,7 @@ $Root = $PSScriptRoot
 Set-Location $Root
 $script:Failed = @()
 $script:Skipped = @()
+$script:InUse = $false
 . (Join-Path $Root "scripts\common.ps1")
 . (Join-Path $Root "scripts\old-name.ps1")
 
@@ -150,8 +151,12 @@ Invoke-Step "Microsoft's C++ libraries" {
 }
 
 if (Test-OldName $Root) {
+    & (Join-Path $Root "scripts\stop-ivaren.ps1")
     Invoke-Step "Your settings and notes, under the new name" { Update-OldName $Root $Py }
-    if ($script:Failed) { Write-Host "Nothing was lost. Fix this first, then run setup again." -ForegroundColor Red; exit 1 }
+    if ($script:Failed) {
+        Write-Host "Nothing was lost. Fix this first, then run setup again." -ForegroundColor Red
+        exit $(if ($script:InUse) { 3 } else { 1 })   # the installer explains a 3
+    }
 }
 
 Invoke-Step "Voice models (wake word, speech recognition, voice)" {

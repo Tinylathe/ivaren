@@ -5,6 +5,7 @@ import argparse
 import sys
 
 from ivaren.config import load_config
+from ivaren.old_name import UNFINISHED
 
 
 def print_inventory(cfg) -> None:
@@ -28,6 +29,9 @@ def main() -> int:
     ap.add_argument("--ignore-gate", action="store_true")
     ap.add_argument("--source", type=__import__("pathlib").Path, help="index only this folder (testing)")
     a = ap.parse_args()
+    if UNFINISHED.exists():
+        print("Setup is still moving your settings and notes. Run it again.")
+        return 1
     cfg = load_config()
     if a.dry_run:
         print_inventory(cfg)

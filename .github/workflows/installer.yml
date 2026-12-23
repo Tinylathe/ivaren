@@ -98,12 +98,29 @@ jobs:
           Set-Content "$env:USERPROFILE\.jarvis\codex\auth.json" "mine"
           Set-Content "$old\data\kept.txt" "mine"
           Set-Content "$old\logs\jarvis.log" "mine"
+          Add-Content "$env:APPDATA\Jarvis\config.toml" "`n[protect]`npaths = [`n  `"~/JarvisVault/Private`",   # mine`n]"
           [Environment]::SetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", "not-a-real-key", "User")
           $vaults = @{ vaults = @{ aaaa = @{ path = "C:\Other"; ts = 1 }; bbbb = @{ path = "$env:USERPROFILE\JarvisVault"; ts = 2 } } }
           [IO.File]::WriteAllText("$env:APPDATA\obsidian\obsidian.json", ($vaults | ConvertTo-Json -Depth 5))
           $desktop = [Environment]::GetFolderPath("Desktop")
           foreach ($f in "$desktop\Jarvis.lnk", "$env:APPDATA\Jarvis\config.toml") { if (-not (Test-Path $f)) { throw "missing before the update: $f" } }
           if (-not (Get-ScheduledTask -TaskName Jarvis -ErrorAction SilentlyContinue)) { throw "no startup task before the update" }
+      - name: Try to update it while a file is in use
+        shell: powershell
+        run: |
+          $file = "$env:USERPROFILE\.jarvis\codex\auth.json"
+          $hold = [IO.File]::Open($file, "Open", "Read", "None")
+          $p = Start-Process .\IvarenSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$env:RUNNER_TEMP\busy.log" -Wait -PassThru
+          $hold.Close()
+          $log = Get-Content "$env:RUNNER_TEMP\busy.log"
+          $log | Select-Object -Last 25
+          if (-not $p.ExitCode) { throw "the update should have stopped" }
+          if (-not ($log -match "Nothing was lost")) { throw "it stopped for another reason" }
+          foreach ($f in $file, "$env:USERPROFILE\JarvisVault\About Me.md") { if (-not (Test-Path $f)) { throw "lost: $f" } }
+          $ErrorActionPreference = "Continue"
+          & "$env:LOCALAPPDATA\Programs\Ivaren\.venv\Scripts\python.exe" -m ivaren --no-ui
+          if ($LASTEXITCODE -ne 1 -or (Test-Path "$env:USERPROFILE\IvarenVault")) { throw "the app must not start before the update is finished" }
+          exit 0
       - name: Update it to Ivaren
         shell: powershell
         run: |
@@ -118,7 +135,7 @@ jobs:
 
           # the old name is gone, everywhere
           $places = $desktop, $menu, $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", $env:USERPROFILE, $app, "$app\src", "$app\scripts",
-              "$app\assets", "$app\logs", "$app\.venv\Lib\site-packages"
+              "$app\assets", "$app\logs", "$app\.venv\Lib\site-packages", "$app\.venv\Lib\site-packages\openwakeword\resources\models"
           $left = @(Get-ChildItem $places -Force -ErrorAction SilentlyContinue | Where-Object Name -match "jarvis" | ForEach-Object FullName)
           if ($left) { throw "the old name is still there: $($left -join ', ')" }
           $tasks = @(Get-ScheduledTask -TaskPath "\" -ErrorAction SilentlyContinue | Where-Object TaskName -match "Ivaren|Jarvis" | ForEach-Object TaskName)
@@ -130,8 +147,8 @@ jobs:
           $vaults = @((Get-Content "$env:APPDATA\obsidian\obsidian.json" -Raw | ConvertFrom-Json).vaults.PSObject.Properties.Value | ForEach-Object path | Sort-Object)
           if (($vaults -join "|") -ne "C:\Other|$env:USERPROFILE\IvarenVault") { throw "Obsidian's list: $($vaults -join '|')" }
 
-          $now = & "$app\.venv\Scripts\python.exe" -c "from ivaren.config import load_config, user_config_path; from ivaren.codex.server import codex_home; c = load_config(); print(c.auth.mode, user_config_path(), codex_home(), c.paths.vault, c.paths.workspace, sep='|')"
-          $wanted = "chatgpt-account", "$env:APPDATA\Ivaren\config.toml", "$env:USERPROFILE\.ivaren\codex", "$env:USERPROFILE\IvarenVault", "$env:USERPROFILE\IvarenWorkspace" -join "|"
+          $now = & "$app\.venv\Scripts\python.exe" -c "from ivaren.config import load_config, user_config_path; from ivaren.codex.server import codex_home; c = load_config(); print(c.auth.mode, user_config_path(), codex_home(), c.paths.vault, c.paths.workspace, *c.protect.paths, sep='|')"
+          $wanted = "chatgpt-account", "$env:APPDATA\Ivaren\config.toml", "$env:USERPROFILE\.ivaren\codex", "$env:USERPROFILE\IvarenVault", "$env:USERPROFILE\IvarenWorkspace", "$env:USERPROFILE\IvarenVault\Private" -join "|"
           if ($now -ne $wanted) { throw "settings or folders changed: $now" }
       - name: Uninstall it
         shell: powershell

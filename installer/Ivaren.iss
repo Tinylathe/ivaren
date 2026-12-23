@@ -75,13 +75,14 @@ Type: filesandordirs; Name: "{app}\src\ivaren.egg-info"
 Type: dirifempty; Name: "{app}\src"
 Type: filesandordirs; Name: "{app}\.venv"
 Type: filesandordirs; Name: "{app}\models"
+Type: files; Name: "{app}\.move-unfinished"
 Type: dirifempty; Name: "{app}"
 
 [Code]
 var
   CityPage: TInputQueryWizardPage;
   NotesPage: TInputOptionWizardPage;
-  Worked: Boolean;
+  Worked, InUse: Boolean;
   Skipped: String;
 
 function SetupWorked: Boolean;
@@ -181,14 +182,15 @@ var
 begin
   Result := True;
   Old := ExpandConstant('{localappdata}\Programs\Jarvis');
-  if DirExists(App) or DirExists(Old + '\.git') or not FileExists(Old + '\src\jarvis\__init__.py') or not FileExists(Old + '\setup.ps1') then
-    Exit;
-  StopIvaren(Old + '\scripts\stop-jarvis.ps1');
-  Result := RenameFile(Old, App);
-  if not Result then
+  if not DirExists(App) and not DirExists(Old + '\.git') and FileExists(Old + '\src\jarvis\__init__.py') and FileExists(Old + '\setup.ps1') then
+  begin
+    StopIvaren(Old + '\scripts\stop-jarvis.ps1');
+    Result := RenameFile(Old, App);
+  end;
+  { This part also finishes an update that was cut short. }
+  if not Result or not DirExists(App + '\src\jarvis') then
     Exit;
   { Its program files go, so that the uninstaller knows every file and folder that replaces them. }
-  DelTree(App + '\src', True, True, True);
   DelTree(App + '\scripts', True, True, True);
   DelTree(App + '\assets', True, True, True);
   DelTree(App + '\docs', True, True, True);
@@ -198,6 +200,7 @@ begin
   DelTree(App + '\unins000.*', False, True, False);
   DeleteFile(App + '\Install-Jarvis.bat');
   DeleteFile(ExpandConstant('{userprograms}\Jarvis.lnk'));
+  DelTree(App + '\src', True, True, True);   { the last one: it is the sign that this has to be done }
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -260,7 +263,11 @@ begin
     if not ExecAndLogOutput('powershell.exe', Options, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code, @ShowProgress) then
       Code := -1;
     Worked := Code = 0;
-    if not Worked then
+    InUse := Code = 3;
+    if InUse then
+      Again := SuppressibleMsgBox('Some of your older settings or notes are in use, so they could not be moved. Nothing was lost.' + #13#10#13#10 +
+        'Close Obsidian and the windows that show your notes or files, then try again.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY
+    else if not Worked then
       Again := SuppressibleMsgBox('Ivaren could not be set up completely. Most often the internet connection was interrupted.' + #13#10#13#10 +
         'Try again? It continues where it stopped.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
   until not Again;
@@ -282,8 +289,12 @@ begin
   if not Worked then
   begin
     WizardForm.FinishedHeadingLabel.Caption := 'Ivaren is not ready yet';
-    WizardForm.FinishedLabel.Caption := 'A part of the setup did not finish.' + #13#10#13#10 +
-      'Check your internet connection and run IvarenSetup again. Details: ' + ExpandConstant('{log}');
+    if InUse then
+      WizardForm.FinishedLabel.Caption := 'Some of your older settings or notes are in use. Nothing was lost.' + #13#10#13#10 +
+        'Close Obsidian and the windows that show your notes or files, then run IvarenSetup again. Details: ' + ExpandConstant('{log}')
+    else
+      WizardForm.FinishedLabel.Caption := 'A part of the setup did not finish.' + #13#10#13#10 +
+        'Check your internet connection and run IvarenSetup again. Details: ' + ExpandConstant('{log}');
   end
   else if Skipped <> '' then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'Optional parts that were skipped:' + Skipped;
