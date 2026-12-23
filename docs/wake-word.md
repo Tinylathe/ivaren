@@ -7,6 +7,9 @@ just said "Hey Ivaren", and it does that on your PC.
 how speech sounds. Our model looks at about the last 2 seconds of them and gives a score from 0 (no) to 1 (yes), about 12
 times a second. At 0.85 or more, Ivaren wakes up.
 
+In a quiet room the model rests, which saves processor time. At the first sound it hears the last 2 seconds again, so it
+misses nothing.
+
 ## How it was made
 
 - **Voices saying the name.** They are all synthetic (made by a computer), from 24

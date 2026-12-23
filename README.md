@@ -206,9 +206,9 @@ Layout: `src/ivaren/assistant.py` (wake, listen, turn loop) · `connections.py` 
 HUD, tray) · `memory/` + `nightly/` (Obsidian notes, optional local indexer with Ollama, run setup with
 `-WithNightly`).
 
-To release: raise the version in `pyproject.toml` and `src/ivaren/__init__.py`, commit, push a tag such as `v0.4.0`.
-GitHub then builds `IvarenSetup.exe`, tests it on clean Windows machines (a new install, and an update from version 0.3.1),
-and publishes it.
+To release: raise the version in `pyproject.toml` and `src/ivaren/__init__.py`, commit, push a tag such as `v0.5.0`,
+or publish a pre-release with a new tag. GitHub then builds `IvarenSetup.exe`, tests it on clean Windows machines (a new
+install, and updates from versions 0.3.1 and 0.4.0), adds it to the release and makes that release the latest one.
 
 Contributions welcome: open an issue first for larger changes.
 

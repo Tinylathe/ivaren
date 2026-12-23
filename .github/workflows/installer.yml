@@ -172,8 +172,56 @@ jobs:
           if (Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren*" -ErrorAction SilentlyContinue) { throw "a startup task was left behind" }
           if (-not (Test-Path "$env:USERPROFILE\IvarenVault\About Me.md")) { throw "the notes must stay" }
 
+  update-new-name:
+    # Whoever has 0.4.0, the first version called Ivaren, keeps everything too. Nothing has to move.
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: IvarenSetup
+      - name: Install version 0.4.0 and use it
+        shell: powershell
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v0.4.0/IvarenSetup.exe" -OutFile Before.exe -UseBasicParsing
+          $p = Start-Process .\Before.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($p.ExitCode) { throw "the setup of 0.4.0 failed: $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\Ivaren"
+          & "$app\.venv\Scripts\python.exe" -m ivaren.setup_user --mode chatgpt-account
+          Add-Content "$env:USERPROFILE\IvarenVault\About Me.md" "- a fact from before"
+          Add-Content "$env:APPDATA\Ivaren\config.toml" "`n[wake]`nthreshold = 0.7   # mine`n"
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\IvarenWorkspace\outputs", "$env:USERPROFILE\.ivaren\codex", "$app\data", "$app\logs" | Out-Null
+          foreach ($f in "$env:USERPROFILE\IvarenWorkspace\outputs\letter.txt", "$env:USERPROFILE\.ivaren\codex\auth.json", "$app\data\kept.txt", "$app\logs\ivaren.log") { Set-Content $f "mine" }
+          if (-not (Test-Path "$app\src\ivaren\ui\static\arc.html")) { throw "this is not the old window" }
+      - name: Update it
+        shell: powershell
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Ivaren"
+          $mine = "$env:USERPROFILE\IvarenVault\About Me.md", "$env:APPDATA\Ivaren\config.toml", "$env:USERPROFILE\IvarenWorkspace\outputs\letter.txt",
+              "$env:USERPROFILE\.ivaren\codex\auth.json", "$app\data\kept.txt", "$app\logs\ivaren.log"
+          $before = $mine | ForEach-Object { (Get-FileHash $_).Hash }
+          $p = Start-Process .\IvarenSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$env:RUNNER_TEMP\update.log" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\update.log" | Select-Object -Last 40
+          if ($p.ExitCode) { throw "the update failed: $($p.ExitCode)" }
+          for ($i = 0; $i -lt $mine.Count; $i++) { if ((Get-FileHash $mine[$i]).Hash -ne $before[$i]) { throw "changed: $($mine[$i])" } }
+
+          $apps = @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -match "Ivaren|Jarvis")
+          $version = $apps[0].DisplayVersion
+          if ($apps.Count -ne 1 -or -not $version -or $version -eq "0.4.0") { throw "Windows lists: $($apps.DisplayName) $($apps.DisplayVersion)" }
+          $now = & "$app\.venv\Scripts\python.exe" -c "import ivaren, ivaren.__main__; from ivaren.config import load_config; c = load_config(); print(ivaren.__version__, c.auth.mode, c.wake.threshold, sep='|')"
+          if ($now -ne "$version|chatgpt-account|0.7") { throw "wanted $version and the same settings, got $now" }
+          if (Test-Path "$app\src\ivaren\ui\static\arc.html") { throw "the old window is still there" }
+          $tasks = @(Get-ScheduledTask -TaskPath "\" -ErrorAction SilentlyContinue | Where-Object TaskName -match "Ivaren|Jarvis" | ForEach-Object TaskName)
+          if ("$tasks" -ne "Ivaren") { throw "startup tasks: $tasks" }
+          foreach ($folder in "Desktop", "Programs") {
+            $links = @(Get-ChildItem ([Environment]::GetFolderPath($folder)) -Filter "Ivaren*.lnk")
+            if ($links.Count -ne 1) { throw "${folder}: $($links.Count) shortcuts" }
+          }
+
   publish:
-    needs: [installer, update]
+    needs: [installer, update, update-new-name]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -189,6 +237,8 @@ jobs:
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" IvarenSetup.exe --clobber
+            # a pre-release until now, so that the download link never leads to a release without its installer
+            gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest
           else
             gh release create "$GITHUB_REF_NAME" IvarenSetup.exe --verify-tag --title "Ivaren $GITHUB_REF_NAME" --generate-notes
           fi

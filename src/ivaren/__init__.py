@@ -1,5 +1,5 @@
 """Ivaren — personal voice assistant. Personal use only; uses your own ChatGPT or Claude sign-in."""
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 def _load_cpp_libraries() -> None:
