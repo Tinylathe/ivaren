@@ -22,7 +22,7 @@ from ivaren.speech_text import CodeFenceFilter, SentenceSplitter, sanitize_for_s
 from ivaren.wake_text import is_noise_transcript, strip_wake_prefix
 
 log = logging.getLogger(__name__)
-PREROLL_FRAMES = 21  # ~1.7 s kept for the bare-"ivaren" candidate path
+PREROLL_FRAMES = 21  # ~1.7 s, checked for the name after a weak wake score
 
 
 class State(StrEnum):
@@ -271,26 +271,20 @@ class Assistant:
                 t.cancel()
             await asyncio.gather(record, *ends, return_exceptions=True)
 
-    async def _listen(self, start_timeout: float, preroll: list[np.ndarray] | None = None,
-                      require_prefix: bool = False) -> str | None:
-        """Record + transcribe. Returns cleaned request text, or None (nothing usable)."""
-        audio = await self._record(start_timeout)
+    async def _listen(self, start_timeout: float, recording: asyncio.Task | None = None) -> str | None:
+        """Record (or take the recording already running) + transcribe. Returns cleaned request text,
+        or None (nothing usable)."""
+        audio = await (recording or self._record(start_timeout))
         self.wake.reset()
         if audio is None:
             return None
-        if preroll:
-            audio = np.concatenate([*preroll, audio])
-        text = (await self.transcriber.transcribe(audio, checking_name=require_prefix)).strip()
+        text = (await self.transcriber.transcribe(audio)).strip()
         if self._stop.is_set() or self.muted:
             return None
         # People share this log when they report a problem. What was said is only in logs/requests.jsonl.
         log.info("heard %d characters", len(text))
         self.bus.publish("transcript", text=text)
-        has_prefix, rest = strip_wake_prefix(text, sounded_like_it=require_prefix)
-        if require_prefix and not has_prefix:
-            log.info("heard something without the wake word")
-            return None
-        text = rest if has_prefix else text
+        text = strip_wake_prefix(text)[1]
         if is_noise_transcript(text):
             return None
         # Includes follow-ups and interruptions, before any AI or recall routing.
@@ -299,12 +293,41 @@ class Assistant:
             return None
         return text
 
+    async def _check_name(self) -> asyncio.Task | None:
+        """A weak wake score: transcribe the last moments while already recording what follows.
+        Returns that recording when the name was said. None: it wasn't, or mute or Stop came first."""
+        timeout = self.cfg.vad.start_timeout_seconds
+        moments = np.concatenate(self._preroll)
+        self._mute_changed.clear()  # an earlier mute doesn't count
+        recording = asyncio.create_task(self._record(timeout))
+        named = False
+        try:
+            heard = await self.transcriber.transcribe(moments, checking_name=True)
+            if not (self._stop.is_set() or self.muted or self._mute_changed.is_set()):
+                named = strip_wake_prefix(heard.strip(), sounded_like_it=True)[0]
+                if not named:
+                    log.info("heard something without the wake word")
+        finally:
+            if not named:
+                recording.cancel()
+                await asyncio.gather(recording, return_exceptions=True)
+                self.wake.reset()
+        if not named:
+            return None
+        if recording.done() and recording.result() is None:  # the check outlasted the wait for speech
+            return asyncio.create_task(self._record(timeout))  # so it starts again at the chime
+        return recording
+
     async def _on_wake(self, hit: str) -> None:
-        preroll = list(self._preroll) if hit == "candidate" else None
-        if hit == "wake":
-            self.chime("wake")
+        recording = None
+        if hit == "candidate":  # not sure: no chime and no "listening" until the name is confirmed
+            recording = await self._check_name()
+            if recording is None:
+                self._idle()
+                return
+        self.chime("wake")
         self._set_state(State.LISTENING)
-        text = await self._listen(self.cfg.vad.start_timeout_seconds, preroll, require_prefix=hit == "candidate")
+        text = await self._listen(self.cfg.vad.start_timeout_seconds, recording)
         if text is None:
             self._idle()
             return

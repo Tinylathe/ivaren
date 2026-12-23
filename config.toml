@@ -12,7 +12,7 @@ output_device = ""
 model = "hey_ivaren"           # made for this app (docs/wake-word.md); or an openWakeWord model: alexa, hey_mycroft...
 threshold = 0.5                # normal detection threshold
 speaking_threshold = 0.75      # stricter while Ivaren talks (laptop speakers echo); lower it if you use headphones
-candidate_threshold = 0.25     # bare "ivaren": weak hit -> record -> accepted only if transcript starts with "ivaren"
+candidate_threshold = 0.25     # weak hit: Ivaren wakes only if speech recognition finds its name in the last ~1.7 s
 refractory_seconds = 1.5
 
 [vad]
