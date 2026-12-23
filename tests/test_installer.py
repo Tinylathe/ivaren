@@ -1,7 +1,11 @@
 """The Windows setup scripts: they parse, and connecting Obsidian never damages an existing list of vaults."""
+import functools
+import http.server
 import json
+import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -80,3 +84,34 @@ def test_terminal_install_refuses_foreign_folder(tmp_path, monkeypatch, item):
     result = powershell("-File", ROOT / "install.ps1")
     assert result.returncode and "nothing was changed" in result.stderr
     assert keep.read_text() == "keep"
+
+
+def write(folder, *names):
+    for name in names:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text("exit 0" if name.endswith(".ps1") else "")
+
+
+@pytest.mark.parametrize("installed,used", [((), "Ivaren"), (("Jarvis",), "Jarvis"), (("Jarvis", "Ivaren"), "Ivaren")])
+def test_terminal_install_updates_a_copy_from_before_the_new_name(tmp_path, monkeypatch, installed, used):
+    """Until 0.3.1 it was called Jarvis. That copy is updated where it is, and its data stays."""
+    programs = tmp_path / "Programs"
+    for name in installed:
+        write(programs / name, "src/jarvis/__init__.py", "src/jarvis/gone.py", "setup.ps1", "Install-Jarvis.bat", "data/index.db")
+    write(tmp_path / "zip" / "jarvis-main", "src/jarvis/__init__.py", "setup.ps1", "Install-Ivaren.bat")
+    shutil.make_archive(str(tmp_path / "web" / "main"), "zip", tmp_path / "zip")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=tmp_path / "web")
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+        monkeypatch.delenv("JARVIS_INSTALL_DIR", raising=False)
+        monkeypatch.setenv("JARVIS_INSTALL_ZIP", f"http://127.0.0.1:{server.server_port}/main.zip")
+        result = powershell("-File", ROOT / "install.ps1")
+        server.shutdown()
+    assert result.returncode == 0, result.stderr
+    assert {p.name for p in programs.iterdir()} == {*installed, used}
+    for name in {*installed, used}:
+        updated = name == used
+        assert (programs / name / "Install-Ivaren.bat").exists() == updated
+        assert (programs / name / "Install-Jarvis.bat").exists() == (programs / name / "src/jarvis/gone.py").exists() == (not updated)
+        assert (programs / name / "data" / "index.db").exists() == (name in installed)
