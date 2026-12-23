@@ -199,6 +199,7 @@ Contributions welcome: open an issue first for larger changes.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party parts have their own licenses, see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Note: the "Hey Ivaren" wake-word model is
-**non-commercial** (CC BY-NC-SA 4.0). Ivaren is not affiliated with Marvel or Disney; its old name was a fan's nod.
+MIT, see [LICENSE](LICENSE). The "Hey Ivaren" wake-word model was made for this app, see
+[docs/wake-word.md](docs/wake-word.md). Third-party parts have their own licenses, see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Note: not everything that setup downloads may be used
+commercially. The voice (`en_GB-alan-medium`), for example, is **not licensed for commercial use**.
