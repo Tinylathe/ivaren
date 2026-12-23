@@ -134,6 +134,7 @@ async def test_candidate_with_prefix_strips_it_and_uses_preroll(name):
         await wait_until(lambda: ended)
     assert resp.calls[0][0] == "open notepad"
     assert a.transcriber.lengths[0] > 16000  # pre-roll frames were prepended
+    assert a.transcriber.checked_name[0] and not any(a.transcriber.checked_name[1:])
 
 
 @pytest.mark.parametrize("text", ["", "you", "Thank you."])

@@ -11,9 +11,11 @@ from ivaren.stt_cloud import CloudTranscriber, to_wav
 class FakeLocal:
     def __init__(self):
         self.calls = 0
+        self.checking_name = None
 
-    async def transcribe(self, audio):
+    async def transcribe(self, audio, checking_name=False):
         self.calls += 1
+        self.checking_name = checking_name
         return "local text"
 
 
@@ -48,7 +50,9 @@ async def test_falls_back_to_local_on_error_and_without_key():
 
     local = FakeLocal()
     assert await CloudTranscriber(local, api_key="k", post=boom).transcribe(AUDIO) == "local text"
-    assert await CloudTranscriber(local, api_key="", post=boom).transcribe(AUDIO) == "local text"
+    assert not local.checking_name
+    assert await CloudTranscriber(local, api_key="", post=boom).transcribe(AUDIO, checking_name=True) == "local text"
+    assert local.checking_name
     assert local.calls == 2
 
 

@@ -74,9 +74,9 @@ class CloudTranscriber:
     def model(self):
         return getattr(self.local, "model", None)
 
-    async def transcribe(self, audio: np.ndarray) -> str:
+    async def transcribe(self, audio: np.ndarray, checking_name: bool = False) -> str:
         if not self._key or self._clock() < self._down_until:
-            return await self.local.transcribe(audio)
+            return await self.local.transcribe(audio, checking_name)
         fields = {"model": self.cloud_model, "language": "en", "prompt": self.prompt,
                   "response_format": "verbose_json", "temperature": "0"}
         try:
@@ -87,4 +87,4 @@ class CloudTranscriber:
         except Exception as e:
             log.warning("cloud speech-to-text failed (%s); local model for %.0fs", str(e)[:120], self._backoff)
             self._down_until = self._clock() + self._backoff
-            return await self.local.transcribe(audio)
+            return await self.local.transcribe(audio, checking_name)

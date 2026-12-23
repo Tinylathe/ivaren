@@ -8,8 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-# The model does not know the name. The other names keep it from hearing Ivan or Evan as Ivaren.
-HINT = "Hey Ivaren. Hey Ivan. Hey Evan. Hey Aaron."
+# The model does not know the name. The other names keep it from hearing Evan or Aaron as Ivaren.
+# Only for checking the wake word: with a hint, ordinary requests come out worse.
+NAME_HINT = "Hey Ivaren. Hey Ivan. Hey Evan. Hey Aaron."
 
 
 class Transcriber:
@@ -27,13 +28,15 @@ class Transcriber:
         threads = max(2, (os.cpu_count() or 4) // 2)
         return WhisperModel(self.source, device="cpu", compute_type=self.compute_type, cpu_threads=threads)
 
-    def _run(self, audio: np.ndarray) -> str:
+    def _run(self, audio: np.ndarray, checking_name: bool = False) -> str:
         pcm = audio.astype(np.float32) / 32768.0
         segments, _ = self.model.transcribe(pcm, language="en", beam_size=self.beam_size, vad_filter=False,
                                             condition_on_previous_text=False, without_timestamps=True,
-                                            hotwords=HINT)
-        # Noise comes out as "Hey." because of the hint. The model's own scores tell it from speech.
-        return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.3 or s.avg_logprob > -0.5).strip()
+                                            hotwords=NAME_HINT if checking_name else None)
+        if checking_name:  # because of the hint, noise can come out as "Hey.": the model's own scores show it
+            segments = [s for s in segments if s.no_speech_prob < 0.3 or s.avg_logprob > -0.5]
+        return " ".join(s.text.strip() for s in segments).strip()
 
-    async def transcribe(self, audio: np.ndarray) -> str:
-        return await asyncio.get_running_loop().run_in_executor(None, self._run, audio)
+    async def transcribe(self, audio: np.ndarray, checking_name: bool = False) -> str:
+        """checking_name: the wake word model is not sure, so the text decides whether the name was said."""
+        return await asyncio.get_running_loop().run_in_executor(None, self._run, audio, checking_name)

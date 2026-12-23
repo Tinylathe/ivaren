@@ -280,7 +280,7 @@ class Assistant:
             return None
         if preroll:
             audio = np.concatenate([*preroll, audio])
-        text = (await self.transcriber.transcribe(audio)).strip()
+        text = (await self.transcriber.transcribe(audio, checking_name=require_prefix)).strip()
         if self._stop.is_set() or self.muted:
             return None
         # People share this log when they report a problem. What was said is only in logs/requests.jsonl.

@@ -71,9 +71,11 @@ class FakeTranscriber:
     def __init__(self, texts: list[str]):
         self.texts = list(texts)
         self.lengths: list[int] = []
+        self.checked_name: list[bool] = []
 
-    async def transcribe(self, audio) -> str:
+    async def transcribe(self, audio, checking_name: bool = False) -> str:
         self.lengths.append(len(audio))
+        self.checked_name.append(checking_name)
         return self.texts.pop(0) if self.texts else ""
 
 
