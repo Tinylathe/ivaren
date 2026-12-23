@@ -1,11 +1,11 @@
 import pytest
 
-from jarvis.confirm_text import parse_yes_no
+from ivaren.confirm_text import parse_yes_no
 
 
 @pytest.mark.parametrize("text", ["Yes", "yes, go ahead", "Yeah.", "yep", "sure", "do it", "Confirm",
                                   "affirmative", "please do", "Go ahead.", "Yes, please.", "Yes, delete it.",
-                                  "Okay, do it.", "Um, yes, Jarvis.", "Yes, Ivaren.", "Yes, please delete it.", "Yes, yes!", "I’m sure.", "Sure, send it, thanks."])
+                                  "Okay, do it.", "Um, yes, Ivaren.", "Yes, please delete it.", "Yes, yes!", "I’m sure.", "Sure, send it, thanks."])
 def test_yes(text):
     assert parse_yes_no(text) is True
 

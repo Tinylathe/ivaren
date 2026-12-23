@@ -3,9 +3,9 @@ import subprocess
 
 import pytest
 
-from jarvis.events import EventBus
-from jarvis.ui.provider import _short, LOGGED
-from jarvis.ui.server import STATIC, create_app
+from ivaren.events import EventBus
+from ivaren.ui.provider import _short, LOGGED
+from ivaren.ui.server import STATIC, create_app
 
 
 class P:
@@ -45,7 +45,7 @@ def test_scripts_parse(script):
 def test_snapshot_clock_offset_is_independent_of_browser_timezone(tmp_path):
     """Pages show UTC + clock_offset_minutes: Windows' own UTC offset plus the configured correction."""
     import time as _t
-    from jarvis.ui.provider import DashboardProvider
+    from ivaren.ui.provider import DashboardProvider
 
     class A:
         state, muted = "idle", False

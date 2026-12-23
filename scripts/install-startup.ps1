@@ -11,7 +11,7 @@ if ($other -and -not (Get-IvarenTask $Root | Where-Object TaskName -eq "Ivaren")
 }
 $Pyw = Join-Path $Root ".venv\Scripts\pythonw.exe"
 if (-not (Test-Path $Pyw)) { Write-Host "Run setup.ps1 first."; exit 1 }
-$action = New-ScheduledTaskAction -Execute $Pyw -Argument "-m jarvis" -WorkingDirectory $Root
+$action = New-ScheduledTaskAction -Execute $Pyw -Argument "-m ivaren" -WorkingDirectory $Root
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $trigger.Delay = "PT30S"
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -20,5 +20,4 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName "Ivaren" -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
     -Description "Ivaren voice assistant (personal use). Uses your own ChatGPT or Claude sign-in." -Force | Out-Null
-Get-IvarenTask $Root | Where-Object TaskName -eq "Jarvis" | Unregister-ScheduledTask -Confirm:$false   # its name until 0.3.1
 Write-Host "Ivaren will start 30 s after you log in. Disable with scripts\uninstall-startup.ps1"

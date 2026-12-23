@@ -1,9 +1,9 @@
 """Typed chat from the dashboard: same Claude turn, text reply only (no voice), one ongoing conversation."""
 from fakes import wait_until
-from jarvis.assistant import Conversation
-from jarvis.config import HudCfg
-from jarvis.events import EventBus
-from jarvis.ui.hud_controller import HudController
+from ivaren.assistant import Conversation
+from ivaren.config import HudCfg
+from ivaren.events import EventBus
+from ivaren.ui.hud_controller import HudController
 from test_assistant import make, running
 
 
@@ -66,7 +66,7 @@ def test_typed_reply_never_pops_the_full_screen_hud():
 
 
 async def test_chat_action_validated_and_forwarded():
-    from jarvis.ui.provider import DashboardProvider as UiProvider
+    from ivaren.ui.provider import DashboardProvider as UiProvider
     got = []
 
     class A:
@@ -83,16 +83,16 @@ async def test_chat_action_validated_and_forwarded():
 
 
 def test_server_accepts_chat_actions():
-    from jarvis.ui.server import ACTIONS
+    from ivaren.ui.server import ACTIONS
     assert {"chat", "new_chat"} <= ACTIONS
 
 
-def test_second_launch_asks_running_jarvis_to_show_its_window():
+def test_second_launch_asks_running_ivaren_to_show_its_window():
     import os
     import threading
 
-    from jarvis.single_instance import on_show_request, request_show
-    name, shown, stop = f"Local\\JarvisTest{os.getpid()}", threading.Event(), threading.Event()
+    from ivaren.single_instance import on_show_request, request_show
+    name, shown, stop = f"Local\\IvarenTest{os.getpid()}", threading.Event(), threading.Event()
     assert request_show(name) is False  # nothing is running
     t = on_show_request(shown.set, stop, name)
     try:

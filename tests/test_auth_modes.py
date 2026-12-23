@@ -1,8 +1,9 @@
 """Sign-in modes: Claude account (subscription, never an API key) or an Anthropic API key (opt-in)."""
 import pytest
 
-from jarvis.claude import auth
-from jarvis.config import load_config
+from ivaren import old_name
+from ivaren.claude import auth
+from ivaren.config import load_config
 
 KEY = "sk-ant-api03-" + "x" * 40
 
@@ -13,11 +14,11 @@ def test_default_mode_is_claude_account():
 
 def test_account_mode_never_passes_a_key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
-    monkeypatch.setenv("JARVIS_ANTHROPIC_API_KEY", KEY)
+    monkeypatch.setenv("IVAREN_ANTHROPIC_API_KEY", KEY)
     assert "ANTHROPIC_API_KEY" not in auth.sdk_env("claude-account")
 
 
-@pytest.mark.parametrize("name", ["IVAREN_ANTHROPIC_API_KEY", "JARVIS_ANTHROPIC_API_KEY"])  # the second: until 0.3.1
+@pytest.mark.parametrize("name", ["IVAREN_ANTHROPIC_API_KEY", old_name.KEY_VAR])
 def test_key_mode_passes_only_the_apps_own_key(monkeypatch, name):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv(name, KEY)
@@ -27,7 +28,7 @@ def test_key_mode_passes_only_the_apps_own_key(monkeypatch, name):
 
 
 def test_key_mode_login_check(monkeypatch):
-    for name in (auth.KEY_VAR, auth.OLD_KEY_VAR):
+    for name in (auth.KEY_VAR, old_name.KEY_VAR):
         monkeypatch.delenv(name, raising=False)
     st = auth.check_login("anthropic-key")
     assert not st.ok and "IVAREN_ANTHROPIC_API_KEY" in st.message

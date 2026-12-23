@@ -8,13 +8,14 @@ from pathlib import Path
 import pytest
 from claude_agent_sdk import tool
 
-from jarvis.assistant import Conversation
-from jarvis.codex.engine import CodexPool, pick_model, rate_infos
-from jarvis.codex.server import CodexError, CodexServer, codex_env
-from jarvis.codex.tools import ToolBridge, json_schema, make_pc_tools
-from jarvis.config import ProtectCfg, Tier, load_config
-from jarvis.engines import NOT_CONNECTED, EngineSwitch, Shared, build_codex, build_hook
-from jarvis.events import EventBus
+from ivaren import old_name
+from ivaren.assistant import Conversation
+from ivaren.codex.engine import CodexPool, pick_model, rate_infos
+from ivaren.codex.server import CodexError, CodexServer, codex_env
+from ivaren.codex.tools import ToolBridge, json_schema, make_pc_tools
+from ivaren.config import ProtectCfg, Tier, load_config
+from ivaren.engines import NOT_CONNECTED, EngineSwitch, Shared, build_codex, build_hook
+from ivaren.events import EventBus
 
 FAKE = [sys.executable, str(Path(__file__).parent / "fake_codex.py")]
 
@@ -87,7 +88,7 @@ async def test_spoken_override_changes_model_without_a_new_thread(rig):
 
 
 async def test_keys_never_reach_codex(rig, monkeypatch, tmp_path):
-    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "IVAREN_ANTHROPIC_API_KEY", "JARVIS_ANTHROPIC_API_KEY",
+    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "IVAREN_ANTHROPIC_API_KEY", old_name.KEY_VAR,
               "GROQ_API_KEY", "CODEX_API_KEY"):
         monkeypatch.setenv(k, "x")
     assert not [k for k in codex_env(tmp_path) if k.upper().endswith("_API_KEY")]
@@ -138,7 +139,7 @@ async def use(rig, name, **args):
     return json.loads(result)
 
 
-async def test_jarvis_tool_returns_picture_then_text(rig):
+async def test_ivaren_tool_returns_picture_then_text(rig):
     r = await use(rig, "picture")
     assert r["success"] and r["contentItems"] == [
         {"type": "inputImage", "imageUrl": "data:image/png;base64,QQ=="}, {"type": "inputText", "text": "hi"}]
@@ -168,10 +169,9 @@ async def test_delete_needs_a_spoken_yes(rig):
 
 @pytest.mark.parametrize("name,args", [
     ("Read", {"file_path": "~/.ssh/id_rsa"}), ("Read", {"file_path": "~/.codex/auth.json"}),
-    ("Read", {"file_path": "~/.jarvis/codex/auth.json"}), ("Read", {"file_path": "~/.ivaren/codex/auth.json"}),
-    ("Write", {"file_path": "~/AppData/Roaming/Jarvis/config.toml", "content": "x"}),
+    ("Read", {"file_path": "~/.ivaren/codex/auth.json"}),
     ("Write", {"file_path": "~/AppData/Roaming/Ivaren/config.toml", "content": "x"}),
-    ("PowerShell", {"command": "type ~\\.jarvis\\codex\\auth.json"}),
+    ("PowerShell", {"command": "type ~\\.ivaren\\codex\\auth.json"}),
     ("Write", {"file_path": "C:/Windows/x.txt", "content": "x"}), ("Grep", {"pattern": "x", "path": "~/.claude"})])
 async def test_off_limits_places_stay_off_limits(rig, name, args):
     r = await use(rig, name, **args)
@@ -330,10 +330,10 @@ async def test_a_conversation_is_summarized_only_by_the_ai_it_was_held_with():
 
 
 def test_other_programs_get_no_keys(monkeypatch, tmp_path):
-    from jarvis.claude.auth import sdk_env
-    from jarvis.codex.server import codex_env
+    from ivaren.claude.auth import sdk_env
+    from ivaren.codex.server import codex_env
     for k in ("GROQ_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "IVAREN_ANTHROPIC_API_KEY",
-              "JARVIS_ANTHROPIC_API_KEY"):
+              old_name.KEY_VAR):
         monkeypatch.setenv(k, "secret-value")
     assert "secret-value" not in codex_env(tmp_path).values()
     claude = sdk_env()

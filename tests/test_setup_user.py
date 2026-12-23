@@ -1,11 +1,11 @@
 """Installer helper: writes the user's own config (sign-in mode, city) without touching their other settings."""
 import tomllib
 
-from jarvis.setup_user import geocode, update_user_config
+from ivaren.setup_user import geocode, update_user_config
 
 
 def test_update_keeps_existing_sections_and_sets_new_values(tmp_path):
-    p = tmp_path / "Jarvis" / "config.toml"
+    p = tmp_path / "Ivaren" / "config.toml"
     p.parent.mkdir()
     p.write_text('[protect]\nkeywords = ["Payroll"]\npaths = ["~/Documents/Taxes"]\n', encoding="utf-8")
     update_user_config(p, mode="anthropic-key", weather={"label": "Lyon, France", "lat": 45.75, "lon": 4.85})

@@ -12,22 +12,23 @@ AppId={{6B0B6A34-52C5-4C5B-9C0F-6D4A2F1E7A11}
 AppName=Ivaren
 AppVersion={#Version}
 AppVerName=Ivaren {#Version}
-AppPublisherURL=https://github.com/Tinylathe/jarvis
-AppSupportURL=https://github.com/Tinylathe/jarvis/issues
-DefaultDirName={code:DefaultFolder}
+AppPublisherURL=https://github.com/Tinylathe/ivaren
+AppSupportURL=https://github.com/Tinylathe/ivaren/issues
+DefaultDirName={localappdata}\Programs\Ivaren
+UsePreviousAppDir=no
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 DisableReadyPage=yes
 DisableWelcomePage=no
-SetupMutex=JarvisSetupIsRunning
+SetupMutex=IvarenSetupIsRunning
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 ExtraDiskSpaceRequired=3200000000
 OutputBaseFilename=IvarenSetup
-SetupIconFile={#Files}\assets\jarvis.ico
-UninstallDisplayIcon={app}\assets\jarvis.ico
+SetupIconFile={#Files}\assets\ivaren.ico
+UninstallDisplayIcon={app}\assets\ivaren.ico
 WizardStyle=modern dynamic
 WizardImageFile=wizard.png
 WizardSmallImageFile=wizard-small.png
@@ -48,8 +49,8 @@ WizardSelectTasks=Starting Ivaren
 SelectTasksDesc=How would you like to open it?
 SelectTasksLabel2=Choose what you want, then click Install.
 FinishedHeadingLabel=Ivaren is ready
-FinishedLabelNoIcons=First, connect ChatGPT or Claude in Ivaren's window. Then say "Hey Jarvis" or type.
-FinishedLabel=First, connect ChatGPT or Claude in Ivaren's window. Then say "Hey Jarvis" or type.
+FinishedLabelNoIcons=First, connect ChatGPT or Claude in Ivaren's window. Then say "Hey Ivaren" or type.
+FinishedLabel=First, connect ChatGPT or Claude in Ivaren's window. Then say "Hey Ivaren" or type.
 
 [Tasks]
 Name: "desktopicon"; Description: "Put an Ivaren shortcut on my desktop"
@@ -57,23 +58,20 @@ Name: "autostart"; Description: "Start Ivaren when I sign in to Windows"
 
 ; Only folders that Ivaren made itself. PrepareToInstall has checked that {app} is Ivaren's.
 [InstallDelete]
-; Left over from when it was called Jarvis (until 0.3.1). The check comes first: it needs the old program files.
-Type: files; Name: "{userprograms}\Jarvis.lnk"; Check: WasInstalled
-Type: files; Name: "{app}\Install-Jarvis.bat"; Check: WasInstalled
-Type: filesandordirs; Name: "{app}\src\jarvis"
+Type: filesandordirs; Name: "{app}\src\ivaren"
 
 [Files]
 Source: "{#Files}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{userprograms}\Ivaren"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; IconFilename: "{app}\assets\jarvis.ico"
+Name: "{userprograms}\Ivaren"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m ivaren --show"; WorkingDir: "{app}"; IconFilename: "{app}\assets\ivaren.ico"
 
 [Run]
-Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; Description: "Open Ivaren now"; Flags: postinstall nowait skipifsilent; Check: SetupWorked
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m ivaren --show"; WorkingDir: "{app}"; Description: "Open Ivaren now"; Flags: postinstall nowait skipifsilent; Check: SetupWorked
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\src\jarvis"
-Type: filesandordirs; Name: "{app}\src\jarvis.egg-info"
+Type: filesandordirs; Name: "{app}\src\ivaren"
+Type: filesandordirs; Name: "{app}\src\ivaren.egg-info"
 Type: dirifempty; Name: "{app}\src"
 Type: filesandordirs; Name: "{app}\.venv"
 Type: filesandordirs; Name: "{app}\models"
@@ -147,20 +145,9 @@ end;
 
 function IsIvaren(const Folder: String): Boolean;
 begin
-  Result := FileExists(Folder + '\src\jarvis\__init__.py') and FileExists(Folder + '\setup.ps1');
-end;
-
-function DefaultFolder(Param: String): String;
-begin
-  { Until 0.3.1 it was called Jarvis: a copy installed then is updated where it is. }
-  Result := ExpandConstant('{localappdata}\Programs\Ivaren');
-  if IsIvaren(ExpandConstant('{localappdata}\Programs\Jarvis')) and not DirExists(Result) then
-    Result := ExpandConstant('{localappdata}\Programs\Jarvis');
-end;
-
-function WasInstalled: Boolean;
-begin
-  Result := IsIvaren(ExpandConstant('{app}'));
+  { The second one: what is left when an update was cut short. Then this one finishes it. }
+  Result := FileExists(Folder + '\setup.ps1') and
+    (FileExists(Folder + '\src\ivaren\__init__.py') or FileExists(Folder + '\.venv\Scripts\pythonw.exe'));
 end;
 
 function HasForeignFiles(const Folder: String): Boolean;
@@ -179,9 +166,42 @@ begin
   end;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+procedure StopIvaren(const Script: String);
 var
   Code: Integer;
+begin
+  if FileExists(Script) then
+    Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function RenameOldCopy(const App: String): Boolean;
+{ Until 0.3.1 it was called Jarvis: that copy gets the new folder name, with its downloads, chats and logs. }
+var
+  Old: String;
+begin
+  Result := True;
+  Old := ExpandConstant('{localappdata}\Programs\Jarvis');
+  if DirExists(App) or DirExists(Old + '\.git') or not FileExists(Old + '\src\jarvis\__init__.py') or not FileExists(Old + '\setup.ps1') then
+    Exit;
+  StopIvaren(Old + '\scripts\stop-jarvis.ps1');
+  Result := RenameFile(Old, App);
+  if not Result then
+    Exit;
+  { Its program files go, so that the uninstaller knows every file and folder that replaces them. }
+  DelTree(App + '\src', True, True, True);
+  DelTree(App + '\scripts', True, True, True);
+  DelTree(App + '\assets', True, True, True);
+  DelTree(App + '\docs', True, True, True);
+  DelTree(App + '\installer', True, True, True);
+  DelTree(App + '\tests', True, True, True);
+  DelTree(App + '\.github', True, True, True);
+  DelTree(App + '\unins000.*', False, True, False);
+  DeleteFile(App + '\Install-Jarvis.bat');
+  DeleteFile(ExpandConstant('{userprograms}\Jarvis.lnk'));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
   App: String;
 begin
   Result := '';
@@ -192,9 +212,10 @@ begin
       'Move or rename that folder, then run IvarenSetup again.';
     Exit;
   end;
-  if FileExists(ExpandConstant('{app}\scripts\stop-jarvis.ps1')) then
-    Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\stop-jarvis.ps1') + '"',
-      '', SW_HIDE, ewWaitUntilTerminated, Code);
+  StopIvaren(App + '\scripts\stop-ivaren.ps1');
+  if not RenameOldCopy(App) then
+    Result := 'The folder ' + ExpandConstant('{localappdata}\Programs\Jarvis') + ' is in use, so nothing was changed.' + #13#10#13#10 +
+      'Close the windows that show it, then run IvarenSetup again.';
 end;
 
 procedure ShowProgress(const S: String; const Error, FirstLine: Boolean);

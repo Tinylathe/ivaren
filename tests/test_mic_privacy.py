@@ -2,8 +2,8 @@
 import asyncio
 import logging
 
-from jarvis.audio.mic import MicStream
-from jarvis.audio.privacy import mic_privacy_block, package_family
+from ivaren.audio.mic import MicStream
+from ivaren.audio.privacy import mic_privacy_block, package_family
 
 STORE = r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.11_3.11.2544.0_x64__qbz5n2kfra8p0"
 FAMILY = "PythonSoftwareFoundation.Python.3.11_qbz5n2kfra8p0"
@@ -42,7 +42,7 @@ async def test_open_failure_logs_hint_once(caplog):
     loop = asyncio.get_running_loop()
     mic = MicStream(None, loop, stream_factory=broken, retry_seconds=0.01,
                     diagnose=lambda: "Windows is blocking the microphone for Python.")
-    with caplog.at_level(logging.WARNING, logger="jarvis.audio.mic"):
+    with caplog.at_level(logging.WARNING, logger="ivaren.audio.mic"):
         mic.start()
         await asyncio.sleep(0.1)
         mic.stop()

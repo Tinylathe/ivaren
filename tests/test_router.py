@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.claude.router import Router, detect_override, parse_router_output
-from jarvis.config import load_config
+from ivaren.claude.router import Router, detect_override, parse_router_output
+from ivaren.config import load_config
 
 CFG = load_config(Path(__file__).resolve().parents[1] / "config.toml")
 VALID = set(CFG.claude.tiers)

@@ -1,9 +1,9 @@
 from pathlib import Path
 
-from jarvis.tools.hook import make_pre_tool_use_hook
+from ivaren.tools.hook import make_pre_tool_use_hook
 
 HOME = Path(r"C:\Users\tester")
-CWD = HOME / "JarvisWorkspace"
+CWD = HOME / "IvarenWorkspace"
 
 
 class FakeConfirmer:
@@ -17,7 +17,7 @@ class FakeConfirmer:
 
 def hook_with(answer):
     c = FakeConfirmer(answer)
-    return make_pre_tool_use_hook(lambda: c, home=HOME, cwd=CWD, project=HOME / "jarvis"), c
+    return make_pre_tool_use_hook(lambda: c, home=HOME, cwd=CWD, project=HOME / "ivaren"), c
 
 
 def call(tool, **tool_input):

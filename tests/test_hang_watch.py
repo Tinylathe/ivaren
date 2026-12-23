@@ -1,5 +1,5 @@
 """GUI hang watchdog: when the window thread stops answering, dump every thread's stack once per hang."""
-from jarvis.ui.hang_watch import HangWatch, thread_stacks
+from ivaren.ui.hang_watch import HangWatch, thread_stacks
 
 
 def test_dumps_once_per_hang_and_rearms_after_recovery():

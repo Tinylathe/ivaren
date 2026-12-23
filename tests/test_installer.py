@@ -79,8 +79,8 @@ def test_terminal_install_refuses_foreign_folder(tmp_path, monkeypatch, item):
     keep = tmp_path / item
     keep.parent.mkdir(parents=True, exist_ok=True)
     keep.write_text("keep")
-    monkeypatch.setenv("JARVIS_INSTALL_DIR", str(tmp_path))
-    monkeypatch.setenv("JARVIS_INSTALL_ZIP", "invalid://never-download")
+    monkeypatch.setenv("IVAREN_INSTALL_DIR", str(tmp_path))
+    monkeypatch.setenv("IVAREN_INSTALL_ZIP", "invalid://never-download")
     result = powershell("-File", ROOT / "install.ps1")
     assert result.returncode and "nothing was changed" in result.stderr
     assert keep.read_text() == "keep"
@@ -92,26 +92,55 @@ def write(folder, *names):
         (folder / name).write_text("exit 0" if name.endswith(".ps1") else "")
 
 
-@pytest.mark.parametrize("installed,used", [((), "Ivaren"), (("Jarvis",), "Jarvis"), (("Jarvis", "Ivaren"), "Ivaren")])
-def test_terminal_install_updates_a_copy_from_before_the_new_name(tmp_path, monkeypatch, installed, used):
-    """Until 0.3.1 it was called Jarvis. That copy is updated where it is, and its data stays."""
-    programs = tmp_path / "Programs"
-    for name in installed:
-        write(programs / name, "src/jarvis/__init__.py", "src/jarvis/gone.py", "setup.ps1", "Install-Jarvis.bat", "data/index.db")
-    write(tmp_path / "zip" / "jarvis-main", "src/jarvis/__init__.py", "setup.ps1", "Install-Ivaren.bat")
+PROGRAM = ("src/ivaren/__init__.py", "setup.ps1", "scripts/stop-ivaren.ps1", "Install-Ivaren.bat")
+FROM_BEFORE = ("src/jarvis/__init__.py", "setup.ps1", "scripts/stop-jarvis.ps1", "assets/jarvis.ico", "Install-Jarvis.bat")   # until 0.3.1
+MINE = ("data/index.db", ".venv/Scripts/pythonw.exe", "models/voice.bin")
+
+
+@pytest.fixture
+def install(tmp_path, monkeypatch):
+    """Runs install.ps1 with a download made here. Returns what is then in Programs."""
+    write(tmp_path / "zip" / "ivaren-main", *PROGRAM)
     shutil.make_archive(str(tmp_path / "web" / "main"), "zip", tmp_path / "zip")
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=tmp_path / "web")
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-        monkeypatch.delenv("JARVIS_INSTALL_DIR", raising=False)
-        monkeypatch.setenv("JARVIS_INSTALL_ZIP", f"http://127.0.0.1:{server.server_port}/main.zip")
-        result = powershell("-File", ROOT / "install.ps1")
+        monkeypatch.delenv("IVAREN_INSTALL_DIR", raising=False)
+        monkeypatch.setenv("IVAREN_INSTALL_ZIP", f"http://127.0.0.1:{server.server_port}/main.zip")
+
+        def run():
+            result = powershell("-File", ROOT / "install.ps1")
+            assert result.returncode == 0, result.stderr
+            programs = tmp_path / "Programs"
+            return {p.relative_to(programs).as_posix() for p in programs.rglob("*") if p.is_file()}
+        yield run
         server.shutdown()
-    assert result.returncode == 0, result.stderr
-    assert {p.name for p in programs.iterdir()} == {*installed, used}
-    for name in {*installed, used}:
-        updated = name == used
-        assert (programs / name / "Install-Ivaren.bat").exists() == updated
-        assert (programs / name / "Install-Jarvis.bat").exists() == (programs / name / "src/jarvis/gone.py").exists() == (not updated)
-        assert (programs / name / "data" / "index.db").exists() == (name in installed)
+
+
+def under(folder, *groups):
+    return {f"{folder}/{name}" for names in groups for name in names}
+
+
+def test_terminal_install_and_update(tmp_path, install):
+    assert install() == under("Ivaren", PROGRAM)
+    write(tmp_path / "Programs/Ivaren", "src/ivaren/gone.py", *MINE)
+    assert install() == under("Ivaren", PROGRAM, MINE)
+
+
+def test_terminal_install_gives_an_old_copy_the_new_name(tmp_path, install):
+    write(tmp_path / "Programs/Jarvis", *FROM_BEFORE, *MINE)
+    assert install() == under("Ivaren", PROGRAM, MINE)
+
+
+def test_terminal_install_finishes_an_update_that_was_cut_short(tmp_path, install):
+    write(tmp_path / "Programs/Ivaren", *FROM_BEFORE, *MINE)
+    assert install() == under("Ivaren", PROGRAM, MINE)
+
+
+@pytest.mark.parametrize("sign", ["unins000.exe", ".git/HEAD"])
+def test_terminal_install_leaves_other_old_copies_alone(tmp_path, install, sign):
+    """One from the installer is updated by the installer, and one from git by its owner."""
+    write(tmp_path / "Programs/Jarvis", *FROM_BEFORE, *MINE, sign)
+    after = under("Jarvis", FROM_BEFORE, MINE, [sign])
+    assert install() == (after if sign == "unins000.exe" else after | under("Ivaren", PROGRAM))

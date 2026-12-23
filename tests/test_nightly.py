@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.config import load_config
-from jarvis.memory.rag import RagStore, chunk_text
-from jarvis.memory.vault import Vault
-from jarvis.nightly.extract import Extracted, extract_document_text, parse_transcript
-from jarvis.nightly.runner import Gate, NightDeps, run_night
-from jarvis.nightly.sources import SourceItem
-from jarvis.nightly.state import NightState
+from ivaren.config import load_config
+from ivaren.memory.rag import RagStore, chunk_text
+from ivaren.memory.vault import Vault
+from ivaren.nightly.extract import Extracted, extract_document_text, parse_transcript
+from ivaren.nightly.runner import Gate, NightDeps, run_night
+from ivaren.nightly.sources import SourceItem
+from ivaren.nightly.state import NightState
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG = load_config(ROOT / "config.toml")
@@ -216,6 +216,6 @@ async def test_runner_writes_status_json(tmp_path):
 
 
 def test_rag_search_fn_returns_empty_when_ollama_down(tmp_path):
-    from jarvis.memory.rag import make_rag_search
+    from ivaren.memory.rag import make_rag_search
     search = make_rag_search(tmp_path / "rag", "qwen3-embedding:0.6b", base="http://127.0.0.1:9")
     assert search("anything", 3) == []

@@ -1,0 +1,284 @@
+"""Desktop shell: pywebview windows (dashboard + corner pill) on the main thread, tray icon,
+and the asyncio core in a background LoopThread."""
+from __future__ import annotations
+
+import logging
+import threading
+from typing import Awaitable, Callable
+
+from ivaren.ui.loop_thread import LoopThread
+from ivaren.ui.tray import Tray
+
+log = logging.getLogger(__name__)
+PILL_W, PILL_H = 340, 72
+STRIP_W, STRIP_H = 520, 48
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE = 0x20, 0x80, 0x80000, 0x08000000
+WDA_EXCLUDEFROMCAPTURE = 0x11
+EXCLUDE_FROM_CAPTURE = True  # tests may switch this off to screenshot the HUD itself
+
+
+def _set_window_style(hwnd: int, click_through: bool) -> None:
+    """Never steals focus, not in Alt+Tab, invisible to screenshots; click-through only as the strip."""
+    import ctypes
+    u = ctypes.windll.user32
+    u.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    u.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+    ex = u.GetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED
+    ex = ex | WS_EX_TRANSPARENT if click_through else ex & ~WS_EX_TRANSPARENT
+    u.SetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE, ex)
+    u.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), 0, 255, 2)  # LWA_ALPHA, fully opaque
+    u.SetWindowDisplayAffinity(ctypes.c_void_p(hwnd), WDA_EXCLUDEFROMCAPTURE if EXCLUDE_FROM_CAPTURE else 0)
+
+
+class _HudApi:
+    """The only thing the HUD page may call (window.pywebview.api.dismiss)."""
+    def __init__(self, app: "DesktopApp") -> None:
+        self._app = app
+
+    def dismiss(self) -> None:
+        self._app.dismiss_hud()
+
+
+class DesktopApp:
+    def __init__(self, cfg) -> None:
+        self.cfg = cfg
+        self.ready = threading.Event()
+        from ivaren.ui.server import new_key
+        self.key = new_key()  # opens the local server to this app's own windows only
+        self.assistant = None
+        self.dash = self.pill = self.hud = None
+        self.tray: Tray | None = None
+        self.loop_thread: LoopThread | None = None
+        self._quitting = False
+        self._closing = False
+        self._windows_ready = threading.Event()
+        self._close_lock = threading.Lock()
+        self.on_quit: Callable[[], None] | None = None
+        self._in_tray = False
+        self.show_on_start = False  # desktop shortcut: open the big window right away
+        from ivaren.ui.hud_controller import HudController
+        self.hud_ctl = HudController(cfg.hud)
+        self._hud_lock = threading.Lock()
+        self._dash_shown = False
+        self._dash_lock = threading.Lock()
+
+    # -- called from the asyncio thread ------------------------------------
+    def attach(self, assistant) -> None:
+        self.assistant = assistant
+        self.ready.set()
+
+    def on_state(self, state: str) -> None:
+        if self.tray:
+            self.tray.set_state(state)
+
+    def on_hud_event(self, e: dict) -> None:
+        with self._hud_lock:
+            if self._in_tray or self._closing:
+                return
+            mode = self.hud_ctl.on_event(e)
+        if mode:
+            self._apply_hud(mode)
+
+    def dismiss_hud(self) -> None:
+        with self._hud_lock:
+            mode = self.hud_ctl.dismiss()
+        if mode:
+            self._apply_hud(mode)
+
+    def _apply_hud(self, mode: str) -> None:
+        w = self.hud
+        if not w:
+            return
+        try:
+            import webview
+            if mode == "hidden":
+                w.hide()
+                w.evaluate_js("window.ivarenMode && window.ivarenMode('hidden')")  # stops its animation
+                return
+            screens = webview.screens
+            sc = screens[self.cfg.hud.monitor] if self.cfg.hud.monitor < len(screens) else screens[0]
+            if mode == "full":
+                w.resize(sc.width, sc.height)
+                w.move(sc.x, sc.y)
+            else:
+                w.resize(STRIP_W, STRIP_H)
+                w.move(sc.x + (sc.width - STRIP_W) // 2, sc.y + 8)
+            w.evaluate_js(f"window.ivarenMode && window.ivarenMode('{mode}')")
+            import ctypes
+            u = ctypes.windll.user32
+            hwnd = int(w.native.Handle.ToInt64())
+            prev = u.GetForegroundWindow()
+            _set_window_style(hwnd, click_through=(mode == "strip"))
+            if self._in_tray or self._closing:
+                return
+            w.show()  # must go through pywebview, or WebView2 never paints
+            if prev and prev != hwnd and u.GetForegroundWindow() != prev:
+                u.SetForegroundWindow(prev)  # hand the keyboard straight back to what the user was using
+        except Exception as e:
+            log.warning("HUD window update failed: %s", e)
+
+    def window_action(self, name: str) -> None:
+        if name == "quit":
+            self.quit()
+        elif name == "show_dashboard":
+            self.show_dashboard()
+        elif name == "hide_dashboard":
+            self.hide_dashboard()
+
+    # -- window control (thread-safe pywebview calls) ------------------------
+    def _dash_visibility(self, shown: bool | None = None) -> None:
+        """Pause the window's animation while nobody can see it: it would run all day otherwise."""
+        if shown is not None:
+            self._dash_shown = shown
+
+        def tell():
+            with self._dash_lock:
+                try:
+                    self.dash.evaluate_js(f"window.ivarenShown && window.ivarenShown({str(self._dash_shown).lower()})")
+                except Exception as e:
+                    log.debug("window visibility: %s", e)
+        # its own thread: this can be called from the window thread, which evaluate_js needs
+        threading.Thread(target=tell, name="dash-visibility", daemon=True).start()
+
+    def show_dashboard(self) -> None:
+        if self._closing:
+            return
+        self._in_tray = False
+        if self.dash:
+            self.dash.show()
+            self.dash.maximize()  # big window: the chat needs the room
+            self._dash_visibility(True)
+        if self.pill:
+            self.pill.hide()
+            self._pause_pill()
+
+    def _pause_pill(self) -> None:
+        # The pill only appears on login. A hidden WebView2 can still animate.
+        def pause():
+            try:
+                self.pill.evaluate_js("window.ivarenShown && window.ivarenShown(false)")
+            except Exception:
+                log.debug("pill already closed")
+        threading.Thread(target=pause, daemon=True).start()
+
+    def hide_dashboard(self) -> None:
+        if self._closing:
+            return
+        self._in_tray = True
+        self.dismiss_hud()
+        if self.dash:
+            self.dash.hide()
+            self._dash_visibility(False)
+        if self.pill:
+            self.pill.hide()
+            self._pause_pill()
+
+    def toggle_mute(self) -> None:
+        a = self.assistant
+        if a and self.loop_thread:
+            self.loop_thread.call_soon(a.set_muted, not a.muted)
+
+    def quit(self, closing=None) -> None:
+        with self._close_lock:
+            if self._quitting:
+                return
+            self._quitting = True
+        if self.on_quit:
+            self.on_quit()
+        self.close_windows(closing)
+        if self.loop_thread:
+            self.loop_thread.request_stop()
+
+    def close_windows(self, closing=None) -> None:
+        """Also used for a core failure, which must still return a failure to Task Scheduler."""
+        with self._close_lock:
+            if self._closing:
+                return
+            self._closing = True
+
+        def destroy():
+            # A voice command can arrive while the WebViews are still being created.
+            self._windows_ready.wait()
+            for window in (self.hud, self.pill, self.dash):
+                if window is not None and window is not closing:
+                    try:
+                        window.destroy()
+                    except Exception:
+                        log.exception("could not destroy a window")
+
+        # WinForms invokes closing synchronously. Never re-enter Close on the same form.
+        threading.Thread(target=destroy, name="close-windows", daemon=True).start()
+
+    def _on_dash_closing(self):
+        if not self._closing:
+            self.quit(self.dash)
+        return True
+
+    def _start_hang_watch(self, stop: threading.Event) -> None:
+        """Log all thread stacks if the window thread freezes (Windows then kills Ivaren)."""
+        from ivaren.ui.hang_watch import HangWatch, win32_ping
+        cached: dict = {}
+
+        def hwnd():
+            if "h" not in cached:
+                try:
+                    cached["h"] = int(self.dash.native.Handle.ToInt64())  # read once; the handle never changes
+                except Exception:
+                    return None
+            return cached["h"]
+        watch = HangWatch(win32_ping(hwnd))
+        threading.Thread(target=watch.run, args=(stop,), name="hang-watch", daemon=True).start()
+
+    # -- main thread -----------------------------------------------------------
+    def run(self, core: Callable[["DesktopApp"], Awaitable[int]]) -> int:
+        import webview
+        self.loop_thread = LoopThread(lambda: core(self))
+        self.loop_thread.start()
+        while not self.ready.wait(0.5):
+            if not self.loop_thread.thread.is_alive():
+                if self.loop_thread.error:
+                    raise self.loop_thread.error
+                return 1
+        url = f"http://127.0.0.1:{self.cfg.ui.port}"
+        self.dash = webview.create_window("Ivaren", f"{url}/#{self.key}", width=1440, height=900, min_size=(1000, 640),
+                                          hidden=not self.show_on_start, maximized=self.show_on_start,
+                                          background_color="#201B2C")
+        self._dash_shown = self.show_on_start
+        self.dash.events.closing += self._on_dash_closing
+        self.dash.events.loaded += lambda: self._dash_visibility()
+        self.dash.events.minimized += self.hide_dashboard
+        self.dash.events.restored += lambda: self._dash_visibility(True)
+        self.dash.events.maximized += lambda: self._dash_visibility(True)
+        if self.cfg.ui.pill:
+            try:
+                screen = webview.screens[0]
+                x, y = screen.width - PILL_W - 24, screen.height - PILL_H - 64
+            except Exception:
+                x = y = None
+            self.pill = webview.create_window("Ivaren pill", f"{url}/pill#{self.key}", width=PILL_W, height=PILL_H, x=x, y=y,
+                                              frameless=True, on_top=True, easy_drag=True, resizable=False,
+                                              focus=False, hidden=self.show_on_start, background_color="#281F35")
+            self.pill.events.closing += lambda: self._closing
+            self.pill.events.loaded += lambda: self._pause_pill() if self._dash_shown or self._in_tray else None
+        if self.cfg.hud.fullscreen_on_wake or self.cfg.hud.strip_while_working:
+            self.hud = webview.create_window("Ivaren display", f"{url}/arc#{self.key}", width=STRIP_W, height=STRIP_H,
+                                             frameless=True, on_top=True, focus=False, hidden=True, resizable=False,
+                                             background_color="#281F35", js_api=_HudApi(self))
+            self.hud.events.closing += lambda: self._closing
+        self.tray = Tray(on_show=self.show_dashboard, on_hide=self.hide_dashboard,
+                         on_toggle_mute=self.toggle_mute, on_quit=self.quit,
+                         is_muted=lambda: bool(self.assistant and self.assistant.muted))
+        self.tray.start()
+        self._windows_ready.set()
+        stop_watch = threading.Event()
+        from ivaren.single_instance import on_show_request
+        on_show_request(self.show_dashboard, stop_watch)  # Ivaren was started again: show the window
+        self._start_hang_watch(stop_watch)
+        try:
+            webview.start(gui="edgechromium")
+        finally:
+            stop_watch.set()
+            self.tray.stop()
+            self.loop_thread.stop()
+        return 1 if self.loop_thread.error and not self._quitting else 0

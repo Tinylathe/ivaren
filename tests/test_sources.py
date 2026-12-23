@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.config import load_config
-from jarvis.nightly.scrub import scrub_secrets
-from jarvis.nightly.sources import content_hash, inventory, iter_sources
+from ivaren.config import load_config
+from ivaren.nightly.scrub import scrub_secrets
+from ivaren.nightly.sources import content_hash, inventory, iter_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,7 +17,7 @@ def home(tmp_path):
     files = [
         ".claude/uploads/abc/img1.jpg", ".claude/uploads/abc/notes.txt", ".claude/.credentials.json",
         ".claude/settings.json", ".claude/projects/C--proj/s1.jsonl", ".claude/projects/C--proj/s1.txt",
-        ".claude/projects/C--Users-tester-JarvisWorkspace/s9.jsonl",
+        ".claude/projects/C--Users-tester-IvarenWorkspace/s9.jsonl",
         "Downloads/01_Documents/invoice.pdf", "Downloads/01_Documents/report.docx",
         "Downloads/02_Media/Course_LM/lesson1.pdf", "Downloads/02_Media/Movies/film.mp4",
         "Downloads/02_Media/Images/photo.png", "Downloads/02_Media/FoneBackup/voice.m4a",
@@ -38,7 +38,7 @@ def cfg_for(home):
     swap = lambda p: Path(str(p).replace(str(Path.home()), str(home)))  # noqa: E731
     nightly = dataclasses.replace(n, sources=tuple(swap(p) for p in n.sources),
                                   exclude_paths=tuple(swap(p) for p in n.exclude_paths))
-    paths = dataclasses.replace(base.paths, workspace=home / "JarvisWorkspace")
+    paths = dataclasses.replace(base.paths, workspace=home / "IvarenWorkspace")
     return dataclasses.replace(base, nightly=nightly, paths=paths)
 
 

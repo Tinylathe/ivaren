@@ -1,7 +1,7 @@
 import json
 import subprocess
 
-from jarvis.claude import auth
+from ivaren.claude import auth
 
 OK_JSON = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty",
            "email": "someone@example.com", "loginExpiresAt": None}

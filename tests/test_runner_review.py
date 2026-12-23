@@ -1,7 +1,7 @@
 """Final-review regressions for the Claude runner: I3 (errors as messages), I4 (missing session via stderr)."""
 from claude_agent_sdk import AssistantMessage, TextBlock
 
-from jarvis.assistant import Conversation
+from ivaren.assistant import Conversation
 import pytest
 
 from test_runner import FakeClient, collect, delta, responder, result

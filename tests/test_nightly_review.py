@@ -7,8 +7,8 @@ import threading
 import aiohttp
 import pytest
 
-from jarvis.nightly.extract import Extracted, make_extractor
-from jarvis.nightly.sources import SourceItem
+from ivaren.nightly.extract import Extracted, make_extractor
+from ivaren.nightly.sources import SourceItem
 from test_nightly import CFG, FakeOllama, approved, deps, items
 
 
@@ -100,10 +100,10 @@ async def test_audio_transcription_runs_off_the_event_loop(tmp_path):
 
 
 def hashes(srcs):
-    from jarvis.nightly.sources import content_hash
+    from ivaren.nightly.sources import content_hash
     return [content_hash(s.path) for s in srcs]
 
 
 async def run(d):
-    from jarvis.nightly.runner import run_night
+    from ivaren.nightly.runner import run_night
     return await run_night(approved, d)

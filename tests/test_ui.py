@@ -5,9 +5,9 @@ import pytest
 from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 
-from jarvis.ui.data import WeatherCache, parse_open_meteo, request_stats
-from jarvis.ui.server import create_app, new_key
-from jarvis.ui.vitals import VitalsSampler
+from ivaren.ui.data import WeatherCache, parse_open_meteo, request_stats
+from ivaren.ui.server import create_app, new_key
+from ivaren.ui.vitals import VitalsSampler
 
 METEO = {
     "current": {"time": "2026-11-30T14:00", "temperature_2m": 19.4, "relative_humidity_2m": 71,
@@ -73,13 +73,13 @@ class Provider:
 
 
 KEY = new_key()
-OURS = {"Host": "127.0.0.1:8765", "X-Jarvis-Key": KEY}
+OURS = {"Host": "127.0.0.1:8765", "X-Ivaren-Key": KEY}
 
 
 async def test_idle_dashboard_waits_for_events_and_samples_only_on_demand(tmp_path):
     from unittest.mock import Mock
-    from jarvis.events import EventBus
-    from jarvis.ui.provider import DashboardProvider
+    from ivaren.events import EventBus
+    from ivaren.ui.provider import DashboardProvider
 
     bus, vitals, memory = EventBus(), Mock(), Mock()
     assistant = Mock(state="idle", muted=False)
@@ -134,7 +134,7 @@ async def test_rejects_foreign_host_header(host):
 
 
 @pytest.mark.parametrize("action", ["quit", "hide_dashboard"])
-async def test_window_controls_require_jarvis_key(action):
+async def test_window_controls_require_ivaren_key(action):
     p = Provider()
     c = await client_for(p)
     try:
@@ -162,7 +162,7 @@ async def test_ws_pushes_events():
     p = Provider()
     c = await client_for(p)
     try:
-        ws = await c.ws_connect("/ws", headers={"Host": "127.0.0.1:8765"}, protocols=("jarvis", KEY))
+        ws = await c.ws_connect("/ws", headers={"Host": "127.0.0.1:8765"}, protocols=("ivaren", KEY))
         await p.queue.put({"kind": "state", "state": "listening"})
         msg = await asyncio.wait_for(ws.receive_json(), 2)
         while msg.get("kind") != "state":
@@ -179,11 +179,11 @@ async def test_other_programs_on_the_pc_get_nothing():
     c = await client_for(p)
     host = {"Host": "127.0.0.1:8765"}
     try:
-        for headers in (host, {**host, "X-Jarvis-Key": "guess"}, {**host, "X-Jarvis-Key": ""}):
+        for headers in (host, {**host, "X-Ivaren-Key": "guess"}, {**host, "X-Ivaren-Key": ""}):
             assert (await c.get("/api/snapshot", headers=headers)).status == 401
             assert (await c.post("/api/action", json={"action": "chat", "value": "hi"}, headers=headers)).status == 401
         assert (await c.get(f"/api/snapshot?k={KEY}", headers=host)).status == 401  # addresses end up in logs
-        for protocols in ((), ("jarvis",), ("jarvis", "guess")):
+        for protocols in ((), ("ivaren",), ("ivaren", "guess")):
             with pytest.raises(WSServerHandshakeError):
                 await c.ws_connect("/ws", headers=host, protocols=protocols)
         assert p.actions == []
@@ -195,8 +195,8 @@ async def test_other_programs_on_the_pc_get_nothing():
 
 
 async def test_provider_snapshot_shape(tmp_path):
-    from jarvis.events import EventBus
-    from jarvis.ui.provider import DashboardProvider
+    from ivaren.events import EventBus
+    from ivaren.ui.provider import DashboardProvider
 
     class A:
         state, muted = "idle", False

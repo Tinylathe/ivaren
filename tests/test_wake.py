@@ -1,6 +1,6 @@
 import numpy as np
 
-from jarvis.wake import WakeDetector
+from ivaren.wake import WakeDetector
 
 
 class StubModel:
@@ -9,7 +9,7 @@ class StubModel:
         self.resets = 0
 
     def predict(self, frame):
-        return {"hey_jarvis_v0.1": self.score}
+        return {"hey_ivaren_v0.1": self.score}
 
     def reset(self):
         self.resets += 1

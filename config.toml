@@ -5,14 +5,14 @@ followup_seconds = 15          # stay awake after answering (no wake word needed
 time_offset_minutes = 0        # if your PC clock is wrong, e.g. -60 when it runs 1 h ahead (set in your own config)
 
 [audio]
-input_device = ""              # "" = Windows default; or part of the name ("Realtek"), or an index (see: python -m jarvis.devices_cli)
+input_device = ""              # "" = Windows default; or part of the name ("Realtek"), or an index (see: python -m ivaren.devices_cli)
 output_device = ""
 
 [wake]
-model = "hey_jarvis"           # openWakeWord pretrained model
+model = "hey_ivaren"           # made for this app (docs/wake-word.md); or an openWakeWord model: alexa, hey_mycroft...
 threshold = 0.5                # normal detection threshold
 speaking_threshold = 0.75      # stricter while Ivaren talks (laptop speakers echo); lower it if you use headphones
-candidate_threshold = 0.25     # bare "jarvis": weak hit -> record -> accepted only if transcript starts with "jarvis"
+candidate_threshold = 0.25     # bare "ivaren": weak hit -> record -> accepted only if transcript starts with "ivaren"
 refractory_seconds = 1.5
 
 [vad]
@@ -23,7 +23,7 @@ max_utterance_seconds = 20.0
 
 # Which AI Ivaren uses. Easiest: pick it in Ivaren's window, under Connections.
 # "chatgpt-account" (your ChatGPT plan, through Codex), "claude-account" (Claude Pro/Max login, never an API key)
-# or "anthropic-key" (pay-per-use key from the JARVIS_ANTHROPIC_API_KEY environment variable).
+# or "anthropic-key" (pay-per-use key from the IVAREN_ANTHROPIC_API_KEY environment variable).
 [auth]
 mode = "claude-account"
 
@@ -33,7 +33,7 @@ compute_type = "int8"
 beam_size = 1
 cloud = ""                     # "groq" = your voice clips go to Groq's Whisper large (setup asks first; needs GROQ_API_KEY)
 cloud_model = "whisper-large-v3"   # full model: best with accents (turbo is faster, less accurate)
-prompt = "A conversation with Jarvis, a voice assistant."        # add names/words it keeps mishearing; keep "Jarvis", the wake word
+prompt = "A conversation with Ivaren, a voice assistant."        # add names/words it keeps mishearing; keep "Ivaren", the wake word
 
 [tts]
 voice = "models/piper/en_GB-alan-medium.onnx"   # one fixed voice; any Piper .onnx works
@@ -118,7 +118,7 @@ effort = "high"
 
 [paths]
 workspace = "~/IvarenWorkspace"   # the AI's working folder; outputs/ and screenshots/ go here
-vault = "~/IvarenVault"           # Obsidian vault (memory). JarvisWorkspace and JarvisVault stay in use if you have them
+vault = "~/IvarenVault"           # Obsidian vault (memory)
 data = "data"                     # relative to the project folder
 logs = "logs"
 models = "models"
@@ -134,7 +134,7 @@ lat = 0.0
 lon = 0.0
 
 [nightly]
-approved = false              # set to true after reviewing: python -m jarvis.nightly --dry-run
+approved = false              # set to true after reviewing: python -m ivaren.nightly --dry-run
 start = "01:00"
 end = "07:00"
 require_ac = true

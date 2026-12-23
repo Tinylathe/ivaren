@@ -3,8 +3,8 @@ import time
 
 from claude_agent_sdk import RateLimitInfo
 
-from jarvis.claude.usage import UsageTracker
-from jarvis.reqlog import log_request
+from ivaren.claude.usage import UsageTracker
+from ivaren.reqlog import log_request
 
 
 def test_log_request_appends_jsonl(tmp_path):
@@ -67,9 +67,9 @@ def test_cap_disabled_when_zero_or_below(tmp_path):
 
 
 def test_turn_logger_combines_decision_and_result(tmp_path):
-    from jarvis.claude.router import RouteDecision
-    from jarvis.claude.runner import TurnResult
-    from jarvis.reqlog import make_turn_logger
+    from ivaren.claude.router import RouteDecision
+    from ivaren.claude.runner import TurnResult
+    from ivaren.reqlog import make_turn_logger
 
     class R:
         last_decision = RouteDecision("heavy", "voice override", "override", 0.0, override="heavy")

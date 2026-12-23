@@ -1,6 +1,6 @@
 import pytest
 
-from jarvis.tools import system_tools as st
+from ivaren.tools import system_tools as st
 
 
 def test_save_output_code_writes_file_no_clipboard(tmp_path):

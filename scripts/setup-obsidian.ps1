@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
 
 if (-not $Vault) {
-    $Vault = & (Join-Path $Root ".venv\Scripts\python.exe") -c "from jarvis.config import load_config; print(load_config().paths.vault)"
+    $Vault = & (Join-Path $Root ".venv\Scripts\python.exe") -c "from ivaren.config import load_config; print(load_config().paths.vault)"
 }
 $Vault = [IO.Path]::GetFullPath($Vault)
 

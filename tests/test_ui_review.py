@@ -11,8 +11,8 @@ async def test_ws_rejects_foreign_origin():
     c = await client_for(Provider())
     try:
         with pytest.raises(WSServerHandshakeError):
-            await c.ws_connect("/ws", headers={**LOCAL, "Origin": "https://evil.example"}, protocols=("jarvis", KEY))
-        ok = await c.ws_connect("/ws", headers={**LOCAL, "Origin": "http://127.0.0.1:8765"}, protocols=("jarvis", KEY))
+            await c.ws_connect("/ws", headers={**LOCAL, "Origin": "https://evil.example"}, protocols=("ivaren", KEY))
+        ok = await c.ws_connect("/ws", headers={**LOCAL, "Origin": "http://127.0.0.1:8765"}, protocols=("ivaren", KEY))
         await ok.close()
     finally:
         await c.close()

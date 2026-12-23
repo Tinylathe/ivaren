@@ -4,9 +4,9 @@ from pathlib import Path
 
 from PIL import Image
 
-from jarvis.computer.guard import WindowInfo
-from jarvis.computer.tools import ComputerTools
-from jarvis.config import load_config
+from ivaren.computer.guard import WindowInfo
+from ivaren.computer.tools import ComputerTools
+from ivaren.config import load_config
 
 P = load_config(Path(__file__).resolve().parents[1] / "config.toml").protect
 HOME = Path.home()

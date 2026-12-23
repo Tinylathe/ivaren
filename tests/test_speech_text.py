@@ -1,4 +1,4 @@
-from jarvis.speech_text import SentenceSplitter, sanitize_for_speech
+from ivaren.speech_text import SentenceSplitter, sanitize_for_speech
 
 
 def test_code_block_removed():
@@ -40,7 +40,7 @@ def test_splitter_breaks_on_blank_line_and_question():
 
 
 def test_code_fence_filter_drops_streamed_code():
-    from jarvis.speech_text import CodeFenceFilter
+    from ivaren.speech_text import CodeFenceFilter
     f = CodeFenceFilter()
     out = "".join(f.feed(d) for d in ["Here it is. `", "``python\nprint(1)\n`", "``\nAll done. Use `x` now."])
     assert out == "Here it is. \nAll done. Use `x` now."

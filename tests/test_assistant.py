@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from fakes import FakeBus, FakeMic, FakeRecorder, FakeSpeaker, FakeTranscriber, FakeWake, wait_until
-from jarvis.assistant import Assistant, EchoResponder
-from jarvis.config import load_config
+from ivaren.assistant import Assistant, EchoResponder
+from ivaren.config import load_config
 
 CFG = load_config(Path(__file__).resolve().parents[1] / "config.toml")
 
@@ -47,7 +47,7 @@ async def running(a):
             await task
 
 
-@pytest.mark.parametrize("commands", [["Hey Jarvis, close Jarvis."], ["hello there", "quit"]])
+@pytest.mark.parametrize("commands", [["Hey Ivaren, close Ivaren."], ["hello there", "quit"]])
 async def test_voice_quit_stops_run_without_sending_command_to_ai(commands):
     a, mic, bus, resp, ended = make(["wake"], [16000] * len(commands), commands)
     seen = []
@@ -128,7 +128,7 @@ async def test_candidate_without_prefix_is_ignored():
 
 
 async def test_candidate_with_prefix_strips_it_and_uses_preroll():
-    a, mic, bus, resp, ended = make([None] * 5 + ["candidate"], [16000, None], ["Jarvis, open notepad"])
+    a, mic, bus, resp, ended = make([None] * 5 + ["candidate"], [16000, None], ["Ivaren, open notepad"])
     async with running(a):
         await wait_until(lambda: ended)
     assert resp.calls[0][0] == "open notepad"
@@ -192,7 +192,7 @@ async def test_confirm_drains_asks_and_listens(texts, recordings, expected):
     assert any(k == "confirm" for k, _ in bus.events)
 
 
-from jarvis.memory.conversations import ConvMatch  # noqa: E402
+from ivaren.memory.conversations import ConvMatch  # noqa: E402
 
 
 def match(cid, title, score, session=None):
@@ -281,9 +281,9 @@ async def test_spoken_words_stay_out_of_diagnostics(caplog):
 
 def test_file_log_omits_exception_text_and_arguments():
     import logging
-    from jarvis.__main__ import DiagnosticFormatter
+    from ivaren.__main__ import DiagnosticFormatter
     error = ValueError("private phrase")
-    record = logging.LogRecord("jarvis", logging.ERROR, "assistant.py", 12,
+    record = logging.LogRecord("ivaren", logging.ERROR, "assistant.py", 12,
                                "heard %s", ("private phrase",), (ValueError, error, None))
     line = DiagnosticFormatter().format(record)
     assert "private phrase" not in line and "ValueError" in line

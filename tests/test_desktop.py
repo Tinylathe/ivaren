@@ -4,16 +4,16 @@ import time
 
 import pytest
 
-from jarvis.local_commands import parse_local_command
-from jarvis.ui.loop_thread import LoopThread
-from jarvis.ui.tray import STATE_COLORS, make_icon
+from ivaren.local_commands import parse_local_command
+from ivaren.ui.loop_thread import LoopThread
+from ivaren.ui.tray import STATE_COLORS, make_icon
 
 
 @pytest.mark.parametrize("text,cmd", [
     ("show dashboard", "show_dashboard"), ("Open the dashboard.", "show_dashboard"),
     ("hide the dashboard", "hide_dashboard"), ("close dashboard", "hide_dashboard"),
-    ("hide Jarvis", "hide_dashboard"), ("quit", "quit"), ("Please close Jarvis.", "quit"),
-    ("Quit Jarvis!", "quit"), ("Quit Ivaren.", "quit"), ("hide Ivaren", "hide_dashboard"), ("don't quit", None), ("close Jarvis notes", None),
+    ("hide Ivaren", "hide_dashboard"), ("quit", "quit"), ("Please close Ivaren.", "quit"),
+    ("Quit Ivaren!", "quit"), ("don't quit", None), ("close Ivaren notes", None),
     ("go to sleep", "mute"), ("Mute.", "mute"), ("stop listening", "mute"),
     ("what's on my dashboard at work?", None), ("mute the TV in the living room", None), ("hello", None),
 ])
@@ -60,15 +60,15 @@ def test_loop_thread_call_runs_coroutine_on_loop():
 
 
 def test_window_animation_is_paused_while_the_window_is_hidden():
-    from jarvis.config import load_config
-    from jarvis.ui.desktop import DesktopApp
+    from ivaren.config import load_config
+    from ivaren.ui.desktop import DesktopApp
 
     class Window:
         said = []
         def show(self): pass
         def hide(self): pass
         def maximize(self): pass
-        def evaluate_js(self, js): self.said.append(js.split("jarvisShown")[-1])
+        def evaluate_js(self, js): self.said.append(js.split("ivarenShown")[-1])
     app = DesktopApp(load_config(user=False))
     app.dash = Window()
     for action, expected in ((app.show_dashboard, "(true)"), (app.hide_dashboard, "(false)")):
@@ -81,8 +81,8 @@ def test_window_animation_is_paused_while_the_window_is_hidden():
 
 def test_hide_to_tray_stays_hidden_until_show_then_x_quits_once():
     from unittest.mock import Mock
-    from jarvis.config import load_config
-    from jarvis.ui.desktop import DesktopApp
+    from ivaren.config import load_config
+    from ivaren.ui.desktop import DesktopApp
 
     app = DesktopApp(load_config(user=False))
     app.on_quit = Mock()
@@ -107,8 +107,8 @@ def test_hide_to_tray_stays_hidden_until_show_then_x_quits_once():
 
 def test_quit_destroys_all_windows_and_stops_core():
     from unittest.mock import Mock
-    from jarvis.config import load_config
-    from jarvis.ui.desktop import DesktopApp
+    from ivaren.config import load_config
+    from ivaren.ui.desktop import DesktopApp
 
     app = DesktopApp(load_config(user=False))
     app.loop_thread = Mock()
@@ -124,7 +124,7 @@ def test_quit_destroys_all_windows_and_stops_core():
 
 
 def test_quit_blocks_retries_only_until_reopen_or_next_login(tmp_path, monkeypatch):
-    from jarvis import login
+    from ivaren import login
 
     monkeypatch.setattr(login, "current_login", lambda: "first")
     start = login.LoginStart(tmp_path)

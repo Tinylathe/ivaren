@@ -20,18 +20,16 @@ function Get-SignedDownload([string]$Url, [string]$Name, [string]$Publisher) {
 }
 
 function Get-IvarenTask([string]$Root) {
-    # Ivaren's scheduled tasks, but only the ones that start the copy in this folder. Until 0.3.1 its name was Jarvis.
-    Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren", "Ivaren Nightly", "Jarvis", "Jarvis Nightly" -ErrorAction SilentlyContinue | Where-Object {
+    # Ivaren's scheduled tasks, but only the ones that start the copy in this folder.
+    Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren", "Ivaren Nightly" -ErrorAction SilentlyContinue | Where-Object {
         @($_.Actions | Where-Object { "$($_.WorkingDirectory)".TrimEnd('\') -ieq $Root.TrimEnd('\') }).Count
     }
 }
 
-function Remove-IvarenShortcut([string]$Root, [string[]]$Names = @("Ivaren", "Jarvis")) {
+function Remove-IvarenShortcut([string[]]$Root, [string]$Name = "Ivaren") {
     # The Desktop shortcut, but only if it opens the copy in this folder.
-    foreach ($name in $Names) {
-        $link = Join-Path ([Environment]::GetFolderPath("Desktop")) "$name.lnk"
-        if ((Test-Path $link) -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory -ieq $Root) {
-            Remove-Item $link
-        }
+    $link = Join-Path ([Environment]::GetFolderPath("Desktop")) "$Name.lnk"
+    if ((Test-Path $link) -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory -in $Root) {
+        Remove-Item $link
     }
 }

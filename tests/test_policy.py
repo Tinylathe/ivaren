@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.tools.policy import classify_tool_call
+from ivaren.tools.policy import classify_tool_call
 
 HOME = Path(r"C:\Users\tester")
-CWD = HOME / "JarvisWorkspace"
-PROJECT = HOME / "jarvis"
+CWD = HOME / "IvarenWorkspace"
+PROJECT = HOME / "ivaren"
 
 
 def decide(tool, **args):
@@ -22,7 +22,7 @@ def decide(tool, **args):
     ("Read", {"file_path": r"C:\Users\tester\AppData\Local\Google\Chrome\User Data\Default\Login Data"}, "block"),
     ("Read", {"file_path": r"~\Documents\notes.txt"}, "allow"),
     ("Read", {"file_path": "report.md"}, "allow"),
-    ("Read", {"file_path": r"C:\Users\tester\jarvis\config.toml"}, "allow"),
+    ("Read", {"file_path": r"C:\Users\tester\ivaren\config.toml"}, "allow"),
     ("Read", {"file_path": r"\\server\share\x.txt"}, "block"),
     ("Read", {"file_path": r"\\?\C:\Windows\x"}, "block"),
     ("Glob", {"pattern": "**/*.py", "path": r"C:\Program Files"}, "block"),
@@ -34,13 +34,13 @@ def decide(tool, **args):
     ("Write", {"file_path": r"D:\x.txt"}, "block"),
     ("Write", {"file_path": r"\\server\share\x"}, "block"),
     ("Write", {"file_path": r"C:\Windows\evil.dll"}, "block"),
-    ("Write", {"file_path": r"C:\Users\tester\jarvis\src\jarvis\tools\policy.py"}, "block"),
+    ("Write", {"file_path": r"C:\Users\tester\ivaren\src\ivaren\tools\policy.py"}, "block"),
     ("Edit", {"file_path": "~/.claude/settings.json"}, "block"),
     ("NotebookEdit", {"notebook_path": r"~\nb.ipynb"}, "allow"),
     # web + own tools
     ("WebFetch", {"url": "https://example.com"}, "allow"),
     ("WebSearch", {"query": "weather"}, "allow"),
-    ("mcp__jarvis__save_output", {"title": "x"}, "allow"),
+    ("mcp__ivaren__save_output", {"title": "x"}, "allow"),
     ("Foo", {}, "confirm"),
 ])
 def test_file_and_web_tools(tool, args, action):
@@ -86,7 +86,7 @@ def test_file_and_web_tools(tool, args, action):
     ("takeown /f C:\\Windows\\System32\\x.dll", "block"),
     ("vssadmin delete shadows /all", "block"),
     ("Format-Volume -DriveLetter D", "block"),
-    ("Set-Content C:\\Users\\tester\\jarvis\\config.toml 'x'", "block"),
+    ("Set-Content C:\\Users\\tester\\ivaren\\config.toml 'x'", "block"),
 ])
 def test_shell_commands(cmd, action):
     for tool in ("Bash", "PowerShell"):

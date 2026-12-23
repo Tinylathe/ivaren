@@ -1,13 +1,13 @@
 """Replacing or emptying a file that already has content needs a spoken yes."""
 import pytest
 
-from jarvis.tools.policy import classify_tool_call
+from ivaren.tools.policy import classify_tool_call
 
 
 @pytest.fixture
 def pc(tmp_path):
     home = tmp_path / "home"
-    work = home / "JarvisWorkspace"
+    work = home / "IvarenWorkspace"
     work.mkdir(parents=True)
     (home / "Documents").mkdir()
     (home / "Documents" / "thesis.txt").write_text("x" * 1000)

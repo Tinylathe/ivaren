@@ -2,7 +2,7 @@ import asyncio
 
 import numpy as np
 
-from jarvis.vad import record_utterance
+from ivaren.vad import record_utterance
 
 F = 1280
 
@@ -44,7 +44,7 @@ async def test_hysteresis_keeps_weaker_speech_after_onset():
 
 
 def test_silero_wrapper_uses_exact_512_windows():
-    from jarvis.vad import SileroVad
+    from ivaren.vad import SileroVad
 
     class Inner:
         def __init__(self):

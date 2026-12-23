@@ -3,10 +3,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from jarvis.computer.guard import WindowInfo, protected_reason
-from jarvis.config import HudCfg, load_config
-from jarvis.tools.policy import classify_tool_call
-from jarvis.ui.hud_controller import HudController
+from ivaren.computer.guard import WindowInfo, protected_reason
+from ivaren.config import HudCfg, load_config
+from ivaren.tools.policy import classify_tool_call
+from ivaren.ui.hud_controller import HudController
 from test_computer_tools import NOTEPAD, FakeIO, make, text_of
 
 CFG = load_config(Path(__file__).resolve().parents[1] / "config.toml")
@@ -16,14 +16,14 @@ DL = HOME / "Downloads"
 
 
 def decide(tool, **args):
-    return classify_tool_call(tool, args, home=HOME, cwd=HOME / "JarvisWorkspace", protect=P).action
+    return classify_tool_call(tool, args, home=HOME, cwd=HOME / "IvarenWorkspace", protect=P).action
 
 
 # C1
 def test_legacy_unredacted_screenshot_tool_removed():
-    from jarvis.tools.system_tools import create_jarvis_server, jarvis_tools
-    _, names = create_jarvis_server(jarvis_tools(CFG))
-    assert "mcp__jarvis__screenshot" not in names
+    from ivaren.tools.system_tools import create_ivaren_server, ivaren_tools
+    _, names = create_ivaren_server(ivaren_tools(CFG))
+    assert "mcp__ivaren__screenshot" not in names
 
 
 # C2

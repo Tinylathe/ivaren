@@ -1,7 +1,7 @@
 # What Ivaren may and may not do
 
 Ivaren lets an AI use your PC (files, a shell, your screen, mouse and keyboard). Every tool call passes one policy
-(`src/jarvis/tools/policy.py`, `src/jarvis/computer/guard.py`) before it runs:
+(`src/ivaren/tools/policy.py`, `src/ivaren/computer/guard.py`) before it runs:
 
 Ivaren asks for a clear spoken **yes** before deleting files, installing software, sending data,
 running scripts or shutting down. It also asks before replacing a nonempty file outside its workspace
@@ -45,10 +45,10 @@ list of vaults and keeps a copy of the list from before (`obsidian.json.before-i
 
 The window uses a local server with a new key on each start. Keep its URL private.
 `logs\ivaren.log` contains diagnostic locations and error types and is safe to share.
-Check an older `logs\jarvis.log` for other entries before sharing it. **Keep `logs\requests.jsonl` private.** It contains your requests.
+A `logs\before-0.4.0.log` can contain more, so read it before sharing it. **Keep `logs\requests.jsonl` private.** It contains your requests.
 
 Speech recognition is local by default. Only answer yes to Groq in terminal setup if you want to
 send voice clips there. Your requests and the screenshots and file contents needed to answer them
 go to the connected AI provider. If you set a city, it goes to Open-Meteo.
 
-[Report a security problem privately](https://github.com/Tinylathe/jarvis/security/advisories/new).
+[Report a security problem privately](https://github.com/Tinylathe/ivaren/security/advisories/new).

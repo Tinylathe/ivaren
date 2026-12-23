@@ -2,9 +2,9 @@
 import dataclasses
 from pathlib import Path
 
-from jarvis.config import load_config
-from jarvis.nightly.sources import iter_sources
-from jarvis.tools.policy import classify_tool_call, mentions_keyword
+from ivaren.config import load_config
+from ivaren.nightly.sources import iter_sources
+from ivaren.tools.policy import classify_tool_call, mentions_keyword
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG = load_config(ROOT / "config.toml")
@@ -14,7 +14,7 @@ HOME = Path.home()
 
 
 def decide(tool, **args):
-    return classify_tool_call(tool, args, home=HOME, cwd=HOME / "JarvisWorkspace", protect=P).action
+    return classify_tool_call(tool, args, home=HOME, cwd=HOME / "IvarenWorkspace", protect=P).action
 
 
 def test_config_loads_protect():
@@ -61,14 +61,14 @@ def test_nightly_skips_protected(tmp_path):
         (home / f).parent.mkdir(parents=True, exist_ok=True)
         (home / f).write_bytes(b"x" * 20)
     n = dataclasses.replace(CFG.nightly, sources=(home / "Downloads",), exclude_paths=())
-    cfg = dataclasses.replace(CFG, nightly=n, paths=dataclasses.replace(CFG.paths, workspace=home / "JarvisWorkspace"))
+    cfg = dataclasses.replace(CFG, nightly=n, paths=dataclasses.replace(CFG.paths, workspace=home / "IvarenWorkspace"))
     got = {i.path.name for i in iter_sources(cfg, home=home)}
     assert got == {"ok.pdf"}
 
 
 def test_bare_folder_names_in_the_current_folder(tmp_path):
-    from jarvis.config import ProtectCfg
-    from jarvis.tools.policy import classify_tool_call
+    from ivaren.config import ProtectCfg
+    from ivaren.tools.policy import classify_tool_call
     private = tmp_path / "Documents" / "Taxes"
     private.mkdir(parents=True)
     protect = ProtectCfg(paths=(private,))

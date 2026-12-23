@@ -3,11 +3,11 @@ import time
 
 import pytest
 
-from jarvis.assistant import Conversation
-from jarvis.memory.conversations import ConversationIndex
-from jarvis.memory.recall import parse_recall
-from jarvis.memory.summarize import make_conversation_end, summarize_conversation
-from jarvis.memory.vault import Vault
+from ivaren.assistant import Conversation
+from ivaren.memory.conversations import ConversationIndex
+from ivaren.memory.recall import parse_recall
+from ivaren.memory.summarize import make_conversation_end, summarize_conversation
+from ivaren.memory.vault import Vault
 
 
 def conv(turns=(("plan the Q3 slides", "Sure, here's an outline."),), session="s-1"):
@@ -114,7 +114,7 @@ async def test_conversation_end_writes_note_and_index(tmp_path):
 
     async def ask(prompt):
         return json.dumps({"title": "Q3 slides", "summary": "Outlined the deck."})
-    from jarvis.events import EventBus
+    from ivaren.events import EventBus
     bus = EventBus()
     q = bus.subscribe()
     handler = make_conversation_end(v, ix, ask, responder_end, bus.publish)
@@ -127,7 +127,7 @@ async def test_conversation_end_writes_note_and_index(tmp_path):
 
 
 def test_memory_tool_functions(tmp_path):
-    from jarvis.memory.tools import remember_fact, search_memory
+    from ivaren.memory.tools import remember_fact, search_memory
     v = Vault(tmp_path / "V")
     v.ensure()
     ix = ConversationIndex(tmp_path / "c.db")

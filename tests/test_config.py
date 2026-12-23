@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.config import ConfigError, Tier, load_config
+from ivaren.config import ConfigError, Tier, load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -6,9 +6,9 @@ import pytest
 from claude_agent_sdk import (AssistantMessage, RateLimitEvent, RateLimitInfo, ResultMessage, StreamEvent,
                               TextBlock)
 
-from jarvis.assistant import Conversation
-from jarvis.claude.runner import ClaudeResponder, ClaudeRunner, ClientPool, make_options
-from jarvis.config import Tier, load_config
+from ivaren.assistant import Conversation
+from ivaren.claude.runner import ClaudeResponder, ClaudeRunner, ClientPool, make_options
+from ivaren.config import Tier, load_config
 
 CFG = load_config(Path(__file__).resolve().parents[1] / "config.toml")
 

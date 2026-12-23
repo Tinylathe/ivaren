@@ -2,14 +2,11 @@
 
 /ɪˈvɑːrən/
 
-A voice **and** text assistant for Windows that can actually use your PC. Say **"Hey Jarvis"** or type in its
+A voice **and** text assistant for Windows that can actually use your PC. Say **"Hey Ivaren"** or type in its
 window, ask anything, and it answers using your ChatGPT or Claude plan. It can open apps, click and type on your screen while you watch,
 manage files, search the web and remember past conversations, with safeguards you can configure.
 
 Free and open source (MIT). Windows 10/11 only.
-
-> **Ivaren was called Jarvis until version 0.3.1.** Its wake word is still "Hey Jarvis", because a new one needs its own
-> voice model. If you already have it, [update it](#update-or-uninstall): your settings, sign-in and notes stay.
 
 ![Ivaren's window. On the left, a glowing loop that moves with what Ivaren is doing. On the right, the chat, where Ivaren asks for a spoken yes before deleting a file.](docs/pictures/window.webp)
 
@@ -21,7 +18,7 @@ You need Windows 10 or 11, an internet connection and about 3 GB of space. It ta
 
 ### Download the installer (no coding needed)
 
-1. Download **[IvarenSetup.exe](https://github.com/Tinylathe/jarvis/releases/latest/download/IvarenSetup.exe)** and open it.
+1. Download **[IvarenSetup.exe](https://github.com/Tinylathe/ivaren/releases/latest/download/IvarenSetup.exe)** and open it.
 2. Windows may show "Windows protected your PC", because the installer has no paid certificate. Click **More info**,
    then **Run anyway**. You can read everything it does: [installer/Ivaren.iss](installer/Ivaren.iss) and
    [setup.ps1](setup.ps1).
@@ -32,7 +29,7 @@ You need Windows 10 or 11, an internet connection and about 3 GB of space. It ta
 Open **PowerShell** and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/Tinylathe/jarvis/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Tinylathe/ivaren/main/install.ps1 | iex
 ```
 
 Both ways install Ivaren for you only, in `%LOCALAPPDATA%\Programs\Ivaren`, without administrator rights. They add what
@@ -44,9 +41,9 @@ Ivaren source ZIP. It has no independent checksum or signature. Voice models are
 
 ### Update or uninstall
 
-**To update**, do the same again: your settings, sign-in and memory stay. A copy installed when it was still called
-Jarvis is updated where it is and keeps its folders (`Programs\Jarvis`, `%APPDATA%\Jarvis`, `.jarvis`, `JarvisVault`
-and `JarvisWorkspace`). If that is your copy, use those names in the commands on this page.
+**To update**, do the same again: your settings, sign-in and memory stay. The app got a new name and a new wake word in
+version 0.4.0. If you have an older version, close Obsidian first. The update then gives your app folder, settings,
+shortcut and notes folder the new name, also in Obsidian. The text of your notes doesn't change.
 
 **To uninstall**, use Windows Settings > Apps > Ivaren. After a terminal install, run
 `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Ivaren\scripts\uninstall.ps1"` (add `-AlsoData` to
@@ -87,24 +84,24 @@ A key alone never enables Groq. Run setup again and answer no to switch it off.
 
 ## Using it
 
-- **Talk:** "Hey Jarvis..." (a chime confirms). After it answers you have 15 s to reply without the wake word.
-  Say "Hey Jarvis" while it talks to interrupt.
+- **Talk:** "Hey Ivaren..." (a chime confirms). After it answers you have 15 s to reply without the wake word.
+  Say "Hey Ivaren" while it talks to interrupt.
 - **Type:** at the bottom of the window. Enter sends, Shift+Enter adds a line, **New chat** starts over.
   Typed messages are answered in text only.
 - **On your screen:** ask "open the calculator and compute 12 times 7" and watch it work. To stop it at once, push
-  the mouse into the **top-left corner** of the screen, say "Hey Jarvis", or press **Stop** in its window.
+  the mouse into the **top-left corner** of the screen, say "Hey Ivaren", or press **Stop** in its window.
 - **Model choice:** with Claude, a quick router picks Haiku, Sonnet or Opus per request; with ChatGPT, Ivaren uses
   one everyday model. Say "think hard" to force the best model, "quick answer" for the fastest.
 - **Memory:** "remember that I prefer metric units", "let's continue where we left off".
 - **Quit completely** with **Quit Ivaren**, the window's **X**, **Quit** on the corner pill, or **Quit Ivaren**
-  in the tray menu. By voice, say "Hey Jarvis", wait for the chime, then say "quit" or "close Jarvis".
+  in the tray menu. By voice, say "Hey Ivaren", wait for the chime, then say "quit" or "close Ivaren".
   This releases the microphone and stops the app until you open the Desktop shortcut or sign in to Windows again.
   The independent nightly indexer can still run without opening a window.
 - **Hide** with **Hide to tray**, the minimize button, **Hide** on the corner pill, or "hide dashboard". Ivaren keeps listening with all
   windows hidden. Say "show dashboard", click the tray icon or use the Desktop shortcut to bring it back.
   Say "go to sleep" to mute and use the tray menu to unmute.
 
-### Performance in [0.3.1](https://github.com/Tinylathe/jarvis/releases/tag/v0.3.1)
+### Performance in [0.3.1](https://github.com/Tinylathe/ivaren/releases/tag/v0.3.1)
 
 Compared with 0.3.0, Ivaren used **93% less idle CPU** and **36% less working memory** before the first
 conversation. Startup time fell **71%**, from 6.32 to 1.86 seconds. These are medians of three runs per
@@ -159,21 +156,21 @@ file; don't edit it, updates replace it). Useful keys:
 | `[wake] threshold`, `speaking_threshold` | wake word sensitivity |
 | `[vad] end_silence_seconds` | how long a pause ends your sentence |
 | `[stt] prompt` | names/words it keeps mishearing |
-| `[hud] fullscreen_on_wake` | the full-screen display when you say "Hey Jarvis" |
+| `[hud] fullscreen_on_wake` | the full-screen display when you say "Hey Ivaren" |
 | `time_offset_minutes` | correct a wrong PC clock |
 
 ## Troubleshooting
 
 The window uses a local server with a new key on each start. Keep its URL private.
 `logs\ivaren.log` contains diagnostic locations and error types and is safe to share.
-Check an older `logs\jarvis.log` for other entries before sharing it. **Keep `logs\requests.jsonl` private.** It contains your requests.
+A `logs\before-0.4.0.log` can contain more, so read it before sharing it. **Keep `logs\requests.jsonl` private.** It contains your requests.
 
 | Problem | Fix |
 |---|---|
 | Doesn't hear you | Settings, Privacy & security, Microphone: allow access for desktop apps (and the Python entry), restart Ivaren |
-| Doesn't react to "Hey Jarvis" | lower `[wake] threshold` a little; check the microphone in Windows sound settings |
+| Doesn't react to "Hey Ivaren" | lower `[wake] threshold` a little; check the microphone in Windows sound settings |
 | "I'm not connected to an AI yet" | open Ivaren's window and press **Connect** next to ChatGPT or Claude |
-| Sign-in fails or the page doesn't open | press **Cancel**, then **Connect** again. Or run `.venv\Scripts\python.exe -m jarvis.connections chatgpt-account` in the Ivaren folder |
+| Sign-in fails or the page doesn't open | press **Cancel**, then **Connect** again. Or run `.venv\Scripts\python.exe -m ivaren.connections chatgpt-account` in the Ivaren folder |
 | Wakes itself while talking | raise `[wake] speaking_threshold` (laptop speakers), or use headphones |
 | "Ivaren is already running" | it's in the tray (near the clock); the Desktop icon brings its window up |
 | Anything else | look at `logs\ivaren.log` in the Ivaren folder, and open an issue with the relevant lines |
@@ -182,22 +179,20 @@ Check an older `logs\jarvis.log` for other entries before sharing it. **Keep `lo
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1      # same as the .bat (flags: -NoQuestions -WithNightly)
-.venv\Scripts\python.exe -m jarvis                        # run (tray + window)
-.venv\Scripts\python.exe -m jarvis --no-ui --echo         # console; repeats what you say (no AI)
+.venv\Scripts\python.exe -m ivaren                        # run (tray + window)
+.venv\Scripts\python.exe -m ivaren --no-ui --echo         # console; repeats what you say (no AI)
 .venv\Scripts\python.exe -m pytest                        # tests
 powershell -ExecutionPolicy Bypass -File installer\build.ps1     # IvarenSetup.exe (needs Inno Setup 6)
 ```
 
-The code still uses the old name inside: the Python package is `jarvis`, so that updates and scheduled tasks keep working.
-
-Layout: `src/jarvis/assistant.py` (wake, listen, turn loop) · `connections.py` + `engines.py`
+Layout: `src/ivaren/assistant.py` (wake, listen, turn loop) · `connections.py` + `engines.py`
 (sign-in, switching AI) · `claude/` (Agent SDK runner, tiers, prompts, auth) · `codex/` (ChatGPT through Codex) ·
 `tools/` (policy every tool call passes) · `computer/` (screen, mouse, keyboard, redaction) · `ui/` (dashboard,
 HUD, tray) · `memory/` + `nightly/` (Obsidian notes, optional local indexer with Ollama, run setup with
 `-WithNightly`).
 
-To release: raise the version in `pyproject.toml` and `src/jarvis/__init__.py`, commit, push a tag such as `v0.4.0`.
-GitHub then builds `IvarenSetup.exe`, tests it on clean Windows machines (a new install, and an update from Jarvis 0.3.1),
+To release: raise the version in `pyproject.toml` and `src/ivaren/__init__.py`, commit, push a tag such as `v0.4.0`.
+GitHub then builds `IvarenSetup.exe`, tests it on clean Windows machines (a new install, and an update from version 0.3.1),
 and publishes it.
 
 Contributions welcome: open an issue first for larger changes.
@@ -205,5 +200,5 @@ Contributions welcome: open an issue first for larger changes.
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party parts have their own licenses, see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Note: the "Hey Jarvis" wake-word model is
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Note: the "Hey Ivaren" wake-word model is
 **non-commercial** (CC BY-NC-SA 4.0). Ivaren is not affiliated with Marvel or Disney; its old name was a fan's nod.

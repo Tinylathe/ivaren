@@ -6,11 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.claude.auth import LoginStatus
-from jarvis.codex.server import CodexServer
-from jarvis.connections import CHATGPT, CLAUDE, KEY, Connections
-from jarvis.setup_user import save_mode
-from jarvis.ui.provider import DashboardProvider
+from ivaren import old_name
+from ivaren.claude.auth import LoginStatus
+from ivaren.codex.server import CodexServer
+from ivaren.connections import CHATGPT, CLAUDE, KEY, Connections
+from ivaren.setup_user import save_mode
+from ivaren.ui.provider import DashboardProvider
 
 FAKE = [sys.executable, str(Path(__file__).parent / "fake_codex.py")]
 
@@ -57,7 +58,7 @@ class Rig:
 
 @pytest.fixture(autouse=True)
 def no_key(monkeypatch):
-    for name in ("IVAREN_ANTHROPIC_API_KEY", "JARVIS_ANTHROPIC_API_KEY"):
+    for name in ("IVAREN_ANTHROPIC_API_KEY", old_name.KEY_VAR):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -184,8 +185,8 @@ async def test_signed_out_elsewhere_is_noticed(tmp_path):
 
 
 async def test_missing_codex_and_key_row(tmp_path, monkeypatch):
-    import jarvis.connections as mod
-    monkeypatch.setenv("JARVIS_ANTHROPIC_API_KEY", "sk-ant-x")
+    import ivaren.connections as mod
+    monkeypatch.setenv("IVAREN_ANTHROPIC_API_KEY", "sk-ant-x")
     monkeypatch.setattr(mod, "codex_cli", lambda: None)
     r = Rig(tmp_path)
     r.server.command = None
@@ -199,7 +200,7 @@ async def test_unknown_buttons_are_refused(rig):
 
 
 async def test_the_window_gets_and_sends_connections(rig):
-    from jarvis.events import EventBus
+    from ivaren.events import EventBus
     p = DashboardProvider(bus=EventBus(), assistant=None, requests_path=Path("x"), nightly_path=Path("x"), usage=dict,
                           memory=dict, weather=None, mic_level=lambda: 0, connections=rig.c)
     assert p.snapshot()["connections"]["items"][0]["name"] == "ChatGPT"

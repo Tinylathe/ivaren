@@ -1,7 +1,7 @@
 """Ivaren runs under pythonw: each Claude Code child process must not pop up an empty console window."""
 import types
 
-from jarvis.claude.no_console import CREATE_NO_WINDOW, hide_child_consoles
+from ivaren.claude.no_console import CREATE_NO_WINDOW, hide_child_consoles
 
 
 async def test_child_processes_get_create_no_window():

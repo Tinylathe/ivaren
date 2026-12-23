@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jarvis"
+name = "ivaren"
 version = "0.4.0"
 description = "Voice + text assistant for Windows that can use your PC, powered by ChatGPT or Claude"
 license = {text = "MIT"}
@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 where = ["src"]
 
 [tool.setuptools.package-data]
-jarvis = ["ui/static/*", "ui/static/fonts/*"]
+ivaren = ["ui/static/*", "ui/static/fonts/*", "wake_words/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,5 +1,5 @@
-from jarvis.config import HudCfg, load_config
-from jarvis.ui.hud_controller import HudController
+from ivaren.config import HudCfg, load_config
+from ivaren.ui.hud_controller import HudController
 
 
 def st(s):

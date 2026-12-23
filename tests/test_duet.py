@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from jarvis.ui.server import STATIC
+from ivaren.ui.server import STATIC
 
 
 @pytest.mark.parametrize("page", ["index", "arc", "pill"])
@@ -28,7 +28,7 @@ const assert = require("node:assert/strict");
 const elements = {};
 const document = {body: {dataset: {}}, querySelectorAll: () => [], getElementById: id => elements[id] ??= {}};
 const location = {host: "localhost"};
-const window = {jarvisKey: "k"};
+const window = {ivarenKey: "k"};
 let socket, levels;
 class WebSocket {
   static OPEN = 1;

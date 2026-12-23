@@ -1,6 +1,6 @@
 import sys
 
-from jarvis.util import utf8_stdout
+from ivaren.util import utf8_stdout
 
 
 def test_utf8_stdout_tolerates_missing_console(monkeypatch):

@@ -28,21 +28,32 @@ jobs:
       - name: Install it, with Obsidian
         shell: powershell
         run: |
+          # someone's own copy from before the new name, in another folder: it must keep working
+          $own, $link = "$env:USERPROFILE\code\jarvis", (Join-Path ([Environment]::GetFolderPath("Desktop")) "Jarvis.lnk")
+          New-Item -ItemType Directory -Force "$own\src\jarvis", "$env:APPDATA\Jarvis", "$env:USERPROFILE\JarvisVault" | Out-Null
+          foreach ($f in "$own\src\jarvis\__init__.py", "$env:APPDATA\Jarvis\config.toml", "$env:USERPROFILE\JarvisVault\note.md") { Set-Content $f "" }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          $shortcut.TargetPath, $shortcut.WorkingDirectory = "$env:SystemRoot\notepad.exe", $own
+          $shortcut.Save()
+
           $p = Start-Process installer\Output\IvarenSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /OBSIDIAN=yes /LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
           Get-Content "$env:RUNNER_TEMP\setup.log" | Select-Object -Last 80
           if ($p.ExitCode) { throw "setup failed: $($p.ExitCode)" }
           $app = "$env:LOCALAPPDATA\Programs\Ivaren"
-          & "$app\.venv\Scripts\python.exe" -c "import jarvis, openwakeword, onnxruntime, faster_whisper, piper, webview, claude_agent_sdk; print('Ivaren', jarvis.__version__)"
+          & "$app\.venv\Scripts\python.exe" -c "import ivaren, openwakeword, onnxruntime, faster_whisper, piper, webview, claude_agent_sdk; print('Ivaren', ivaren.__version__)"
           if ($LASTEXITCODE) { throw "Ivaren does not start" }
           $vaults = (Get-Content "$env:APPDATA\obsidian\obsidian.json" -Raw | ConvertFrom-Json).vaults.PSObject.Properties.Value
           if ($vaults.path -notcontains "$env:USERPROFILE\IvarenVault") { throw "the notes are not in Obsidian" }
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Obsidian\Obsidian.exe")) { throw "Obsidian is not installed" }
+          foreach ($f in $link, "$own\src\jarvis\__init__.py", "$env:APPDATA\Jarvis\config.toml", "$env:USERPROFILE\JarvisVault\note.md") {
+            if (-not (Test-Path $f)) { throw "the other copy lost $f" }
+          }
       - name: Check model setup twice and run the tests
         shell: powershell
         run: |
           $py = "$env:LOCALAPPDATA\Programs\Ivaren\.venv\Scripts\python.exe"
           foreach ($pass in 1, 2) {
-            & $py -m jarvis.setup_models
+            & $py -m ivaren.setup_models
             if ($LASTEXITCODE) { throw "Model check $pass failed" }
           }
           & $py -m pytest -q -p no:cacheprovider
@@ -63,7 +74,7 @@ jobs:
           if-no-files-found: error
 
   update:
-    # Until 0.3.1 it was called Jarvis. Whoever has that version must keep the folder, settings, sign-in and notes.
+    # Until 0.3.1 it was called Jarvis. Whoever has that version keeps everything, under the new name.
     needs: installer
     runs-on: windows-latest
     timeout-minutes: 60
@@ -71,7 +82,7 @@ jobs:
       - uses: actions/download-artifact@v6
         with:
           name: IvarenSetup
-      - name: Install Jarvis 0.3.1 and use it
+      - name: Install version 0.3.1 and use it
         shell: powershell
         run: |
           $ProgressPreference = "SilentlyContinue"
@@ -81,8 +92,15 @@ jobs:
           $old = "$env:LOCALAPPDATA\Programs\Jarvis"
           & "$old\.venv\Scripts\python.exe" -m jarvis.setup_user --mode chatgpt-account
           Add-Content "$env:USERPROFILE\JarvisVault\About Me.md" "- a fact from before"
-          # its first start and the ChatGPT sign-in make these
-          New-Item -ItemType Directory -Force "$env:USERPROFILE\JarvisWorkspace", "$env:USERPROFILE\.jarvis\codex" | Out-Null
+          # what using it leaves behind: work, a ChatGPT sign-in, a chat index, a key, and the notes in Obsidian's list
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\JarvisWorkspace\outputs", "$env:USERPROFILE\.jarvis\codex", "$old\data", "$old\logs", "$env:APPDATA\obsidian" | Out-Null
+          Set-Content "$env:USERPROFILE\JarvisWorkspace\outputs\letter.txt" "mine"
+          Set-Content "$env:USERPROFILE\.jarvis\codex\auth.json" "mine"
+          Set-Content "$old\data\kept.txt" "mine"
+          Set-Content "$old\logs\jarvis.log" "mine"
+          [Environment]::SetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", "not-a-real-key", "User")
+          $vaults = @{ vaults = @{ aaaa = @{ path = "C:\Other"; ts = 1 }; bbbb = @{ path = "$env:USERPROFILE\JarvisVault"; ts = 2 } } }
+          [IO.File]::WriteAllText("$env:APPDATA\obsidian\obsidian.json", ($vaults | ConvertTo-Json -Depth 5))
           $desktop = [Environment]::GetFolderPath("Desktop")
           foreach ($f in "$desktop\Jarvis.lnk", "$env:APPDATA\Jarvis\config.toml") { if (-not (Test-Path $f)) { throw "missing before the update: $f" } }
           if (-not (Get-ScheduledTask -TaskName Jarvis -ErrorAction SilentlyContinue)) { throw "no startup task before the update" }
@@ -90,31 +108,43 @@ jobs:
         shell: powershell
         run: |
           $p = Start-Process .\IvarenSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$env:RUNNER_TEMP\update.log" -Wait -PassThru
-          Get-Content "$env:RUNNER_TEMP\update.log" | Select-Object -Last 60
+          Get-Content "$env:RUNNER_TEMP\update.log" | Select-Object -Last 70
           if ($p.ExitCode) { throw "the update failed: $($p.ExitCode)" }
-          $app = "$env:LOCALAPPDATA\Programs\Jarvis"
+          $app = "$env:LOCALAPPDATA\Programs\Ivaren"
           $desktop, $menu = [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("Programs")
-          foreach ($f in "$desktop\Ivaren.lnk", "$menu\Ivaren.lnk", "$app\Install-Ivaren.bat") { if (-not (Test-Path $f)) { throw "missing: $f" } }
-          foreach ($f in "$desktop\Jarvis.lnk", "$menu\Jarvis.lnk", "$app\Install-Jarvis.bat", "$env:LOCALAPPDATA\Programs\Ivaren",
-              "$env:APPDATA\Ivaren", "$env:USERPROFILE\IvarenVault") { if (Test-Path $f) { throw "should not be there: $f" } }
-          $tasks = @(Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren*", "Jarvis*" -ErrorAction SilentlyContinue).TaskName
+          foreach ($f in "$desktop\Ivaren.lnk", "$menu\Ivaren.lnk", "$env:APPDATA\Ivaren\config.toml", "$env:USERPROFILE\.ivaren\codex\auth.json",
+              "$env:USERPROFILE\IvarenWorkspace\outputs\letter.txt", "$app\data\kept.txt", "$app\logs\before-0.4.0.log") { if (-not (Test-Path $f)) { throw "missing: $f" } }
+          if (-not (Select-String -Path "$env:USERPROFILE\IvarenVault\About Me.md" -Pattern "a fact from before" -Quiet)) { throw "the notes were lost" }
+
+          # the old name is gone, everywhere
+          $places = $desktop, $menu, $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", $env:USERPROFILE, $app, "$app\src", "$app\scripts",
+              "$app\assets", "$app\logs", "$app\.venv\Lib\site-packages"
+          $left = @(Get-ChildItem $places -Force -ErrorAction SilentlyContinue | Where-Object Name -match "jarvis" | ForEach-Object FullName)
+          if ($left) { throw "the old name is still there: $($left -join ', ')" }
+          $tasks = @(Get-ScheduledTask -TaskPath "\" -ErrorAction SilentlyContinue | Where-Object TaskName -match "Ivaren|Jarvis" | ForEach-Object TaskName)
           if ("$tasks" -ne "Ivaren") { throw "startup tasks: $tasks" }
           $apps = @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -match "Ivaren|Jarvis" | ForEach-Object DisplayName)
           if ($apps.Count -ne 1 -or $apps[0] -notlike "Ivaren*") { throw "Windows lists: $apps" }
-          $now = & "$app\.venv\Scripts\python.exe" -c "from jarvis.config import load_config, user_config_path; from jarvis.codex.server import codex_home; c = load_config(); print(c.auth.mode, user_config_path(), codex_home(), c.paths.vault, c.paths.workspace, sep='|')"
-          $wanted = "chatgpt-account", "$env:APPDATA\Jarvis\config.toml", "$env:USERPROFILE\.jarvis\codex", "$env:USERPROFILE\JarvisVault", "$env:USERPROFILE\JarvisWorkspace" -join "|"
+          if ([Environment]::GetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", "User")) { throw "the old key name is still there" }
+          if ([Environment]::GetEnvironmentVariable("IVAREN_ANTHROPIC_API_KEY", "User") -ne "not-a-real-key") { throw "the key was lost" }
+          $vaults = @((Get-Content "$env:APPDATA\obsidian\obsidian.json" -Raw | ConvertFrom-Json).vaults.PSObject.Properties.Value | ForEach-Object path | Sort-Object)
+          if (($vaults -join "|") -ne "C:\Other|$env:USERPROFILE\IvarenVault") { throw "Obsidian's list: $($vaults -join '|')" }
+
+          $now = & "$app\.venv\Scripts\python.exe" -c "from ivaren.config import load_config, user_config_path; from ivaren.codex.server import codex_home; c = load_config(); print(c.auth.mode, user_config_path(), codex_home(), c.paths.vault, c.paths.workspace, sep='|')"
+          $wanted = "chatgpt-account", "$env:APPDATA\Ivaren\config.toml", "$env:USERPROFILE\.ivaren\codex", "$env:USERPROFILE\IvarenVault", "$env:USERPROFILE\IvarenWorkspace" -join "|"
           if ($now -ne $wanted) { throw "settings or folders changed: $now" }
-          if (-not (Select-String -Path "$env:USERPROFILE\JarvisVault\About Me.md" -Pattern "a fact from before" -Quiet)) { throw "the notes were lost" }
       - name: Uninstall it
         shell: powershell
         run: |
-          $app = "$env:LOCALAPPDATA\Programs\Jarvis"
+          $app = "$env:LOCALAPPDATA\Programs\Ivaren"
+          Remove-Item "$app\data\kept.txt", "$app\logs\before-0.4.0.log"
           $p = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES" -Wait -PassThru
           if ($p.ExitCode) { throw "Uninstall failed: $($p.ExitCode)" }
           Start-Sleep 5
-          if (Test-Path $app) { throw "files were left behind: $((Get-ChildItem $app -Recurse -Force).FullName | Select-Object -First 20)" }
-          if (Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren*", "Jarvis*" -ErrorAction SilentlyContinue) { throw "a startup task was left behind" }
-          if (-not (Test-Path "$env:USERPROFILE\JarvisVault\About Me.md")) { throw "the notes must stay" }
+          $left = @(Get-ChildItem $app -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          if ($left) { throw "files were left behind: $($left | Select-Object -First 20)" }
+          if (Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren*" -ErrorAction SilentlyContinue) { throw "a startup task was left behind" }
+          if (-not (Test-Path "$env:USERPROFILE\IvarenVault\About Me.md")) { throw "the notes must stay" }
 
   publish:
     needs: [installer, update]

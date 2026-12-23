@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-ICON = ROOT / "assets" / "jarvis.ico"
+ICON = ROOT / "assets" / "ivaren.ico"
 
 
 def draw_icon(size: int = 256) -> Image.Image:
@@ -43,7 +43,7 @@ def main() -> None:
     if path.exists() and Path(lnk.WorkingDirectory) != ROOT:
         raise FileExistsError("Another copy already has a Desktop shortcut. It was left alone.")
     lnk.TargetPath = str(ROOT / ".venv" / "Scripts" / "pythonw.exe")
-    lnk.Arguments = "-m jarvis --show"
+    lnk.Arguments = "-m ivaren --show"
     lnk.WorkingDirectory = str(ROOT)
     lnk.IconLocation = f"{ICON},0"
     lnk.Description = "Ivaren - open the window (chat by typing or voice)"

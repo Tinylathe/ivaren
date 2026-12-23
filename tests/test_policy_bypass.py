@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.tools import system_tools as st
-from jarvis.tools.policy import classify_tool_call
+from ivaren.tools import system_tools as st
+from ivaren.tools.policy import classify_tool_call
 
 HOME = Path(r"C:\Users\tester")
-CWD = HOME / "JarvisWorkspace"
-PROJECT = HOME / "jarvis"
+CWD = HOME / "IvarenWorkspace"
+PROJECT = HOME / "ivaren"
 
 
 def decide(tool, **args):
@@ -32,9 +32,9 @@ def test_file_tool_bypasses_blocked(tool, args):
     r"Get-Content -Path:C:\Users\tester\.claude\x",
     r'type "$env:JTEST_LOCAL\Google\Chrome\User Data\Default\Login Data"',
     r'Get-Content "${env:JTEST_LOCAL}\Microsoft\Credentials\x"',
-    r"Set-Location C:\Users\tester\jarvis; Set-Content src\jarvis\tools\policy.py x",
-    r"cd /c/Users/tester/jarvis && echo x > config.toml",
-    r"cd C:\Users\tester\jarvis",
+    r"Set-Location C:\Users\tester\ivaren; Set-Content src\ivaren\tools\policy.py x",
+    r"cd /c/Users/tester/ivaren && echo x > config.toml",
+    r"cd C:\Users\tester\ivaren",
     r"pushd C:\Windows\System32",
     r"cd C:\Windows\System32; del x.dll",
 ])

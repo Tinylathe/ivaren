@@ -16,6 +16,7 @@ Set-Location $Root
 $script:Failed = @()
 $script:Skipped = @()
 . (Join-Path $Root "scripts\common.ps1")
+. (Join-Path $Root "scripts\old-name.ps1")
 
 function Invoke-Step([string]$Name, [scriptblock]$Body, [switch]$Optional) {
     Write-Host ""
@@ -126,7 +127,7 @@ Invoke-Step "Microsoft's C++ libraries" {
     # Speech recognition needs them. Where Windows lacks them, Ivaren gets its own copy: no administrator needed.
     function Test-Speech {   # what really matters: do the parts that need them load?
         $ErrorActionPreference = "Continue"
-        & $Py -c "import jarvis, onnxruntime, ctranslate2, av, piper.espeakbridge" 2>&1 | Select-Object -Last 1 | Out-Host
+        & $Py -c "import ivaren, onnxruntime, ctranslate2, av, piper.espeakbridge" 2>&1 | Select-Object -Last 1 | Out-Host
         $ok = $LASTEXITCODE -eq 0
         $global:LASTEXITCODE = 0
         $ok
@@ -148,8 +149,13 @@ Invoke-Step "Microsoft's C++ libraries" {
     }
 }
 
+if (Test-OldName $Root) {
+    Invoke-Step "Your settings and notes, under the new name" { Update-OldName $Root $Py }
+    if ($script:Failed) { Write-Host "Nothing was lost. Fix this first, then run setup again." -ForegroundColor Red; exit 1 }
+}
+
 Invoke-Step "Voice models (wake word, speech recognition, voice)" {
-    & $Py -m jarvis.setup_models
+    & $Py -m ivaren.setup_models
 }
 
 # --- Questions -----------------------------------------------------------------
@@ -167,7 +173,6 @@ if (-not $NoQuestions) {
         $key = Read-Secret "Paste your Anthropic API key (starts with sk-ant-; it stays hidden)"
         if ($key -like "sk-ant-*") {
             [Environment]::SetEnvironmentVariable("IVAREN_ANTHROPIC_API_KEY", $key, "User")
-            [Environment]::SetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", $null, "User")   # its name until 0.3.1
             $env:IVAREN_ANTHROPIC_API_KEY = $key
             Write-Host "   Key saved to your Windows user environment (not to any file)." -ForegroundColor Green
         } else {
@@ -185,14 +190,14 @@ if (-not $NoQuestions) {
         if ($use) { [Environment]::SetEnvironmentVariable("GROQ_API_KEY", $groq, "User") }
         Remove-Variable groq
     }
-    Invoke-Step "Save your speech setting" { & $Py -m jarvis.setup_user --cloud-speech $(if ($use) { "groq" } else { "off" }) }
+    Invoke-Step "Save your speech setting" { & $Py -m ivaren.setup_user --cloud-speech $(if ($use) { "groq" } else { "off" }) }
 
     Write-Host ""
     if (-not $City) { $City = Ask "Your city, for the weather panel (or Enter to skip)" }
-    if ($mode) { Invoke-Step "Save your settings" { & $Py -m jarvis.setup_user --mode $mode } }
+    if ($mode) { Invoke-Step "Save your settings" { & $Py -m ivaren.setup_user --mode $mode } }
 
     if ($mode -in "chatgpt-account", "claude-account") {
-        Invoke-Step "Sign in" { & $Py -m jarvis.connections $mode }
+        Invoke-Step "Sign in" { & $Py -m ivaren.connections $mode }
     }
 
     $yes = "^(y|yes|o|oui)$"
@@ -207,10 +212,10 @@ if (-not $NoQuestions) {
     }
 }
 
-if ($City) { Invoke-Step "Weather for $City" { & $Py -m jarvis.setup_user --city $City } -Optional }
+if ($City) { Invoke-Step "Weather for $City" { & $Py -m ivaren.setup_user --city $City } -Optional }
 
 Invoke-Step "Memory folder" {
-    & $Py -c "from jarvis.config import load_config; from jarvis.memory.vault import Vault; Vault(load_config().paths.vault).ensure()"
+    & $Py -c "from ivaren.config import load_config; from ivaren.memory.vault import Vault; Vault(load_config().paths.vault).ensure()"
 }
 
 if ($WithObsidian) {
@@ -229,10 +234,7 @@ if ($WithNightly) {
 
 if ($NoShortcut) { Remove-IvarenShortcut $Root }
 else {
-    Invoke-Step "Desktop shortcut" {
-        & $Py scripts\make_shortcut.py
-        if (-not $LASTEXITCODE) { Remove-IvarenShortcut $Root "Jarvis" }   # the one from before the new name
-    } -Optional
+    Invoke-Step "Desktop shortcut" { & $Py scripts\make_shortcut.py } -Optional
 }
 
 if ($Autostart) {
@@ -250,6 +252,6 @@ if ($script:Failed.Count) {
     exit 1
 }
 foreach ($s in $script:Skipped) { Write-Host "Skipped (optional). $s" -ForegroundColor Yellow }
-Write-Host "All done! Double-click 'Ivaren' on your Desktop, then say 'Hey Jarvis' or type in the chat." -ForegroundColor Green
+Write-Host "All done! Double-click 'Ivaren' on your Desktop, then say 'Hey Ivaren' or type in the chat." -ForegroundColor Green
 Write-Host "To connect ChatGPT or Claude, or switch between them: the Connections panel in Ivaren's window."
 Write-Host "If Ivaren can't hear you: Windows Settings > Privacy & security > Microphone > allow desktop apps."

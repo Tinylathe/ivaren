@@ -5,9 +5,9 @@ import json
 from fakes import FakeSpeaker, wait_until
 from test_assistant import make, running
 
-from jarvis.events import EventBus
-from jarvis.memory.obsidian import Notes
-from jarvis.ui.provider import DashboardProvider
+from ivaren.events import EventBus
+from ivaren.memory.obsidian import Notes
+from ivaren.ui.provider import DashboardProvider
 
 
 async def test_stop_ends_a_spoken_reply_and_does_not_listen_again():
@@ -71,7 +71,7 @@ async def test_stop_answers_an_open_question_with_no():
         assert await asyncio.wait_for(question, 2) is False
 
 
-async def test_a_yes_heard_just_before_stop_does_not_count_and_jarvis_is_idle_afterwards():
+async def test_a_yes_heard_just_before_stop_does_not_count_and_ivaren_is_idle_afterwards():
     a, mic, bus, resp, ended = make([], [16000], [])
     hearing, go_on, answers = asyncio.Event(), asyncio.Event(), []
 
@@ -104,7 +104,7 @@ async def test_a_yes_heard_just_before_stop_does_not_count_and_jarvis_is_idle_af
 
 async def test_a_question_is_spoken_after_an_earlier_stop():
     import threading
-    from jarvis.audio.speaker import Speaker
+    from ivaren.audio.speaker import Speaker
     s = Speaker.__new__(Speaker)
     s._stop, s.playing, played = threading.Event(), False, []
     s.synth = lambda text: text
@@ -141,20 +141,20 @@ async def test_snapshot_keeps_the_messages_the_open_question_and_the_activity(tm
     bus.publish("confirm", question="Delete it?", answer=False)
     bus.publish("reply_done", text="Kept it.", interrupted=True)
     snap = p.snapshot()
-    assert [(m["who"], m["text"]) for m in snap["messages"]] == [("typed", "Delete the draft"), ("jarvis", "Kept it.")]
+    assert [(m["who"], m["text"]) for m in snap["messages"]] == [("typed", "Delete the draft"), ("ivaren", "Kept it.")]
     assert snap["messages"][-1]["stopped"] and snap["confirm"] is None and snap["activity"] is None
     assert await p.action("new_chat") and p.snapshot()["messages"] == []
 
 
 async def test_notes_open_in_obsidian_only_when_it_knows_the_folder(tmp_path):
-    vault, config, opened = tmp_path / "Jarvis Vault", tmp_path / "obsidian.json", []
+    vault, config, opened = tmp_path / "Ivaren Vault", tmp_path / "obsidian.json", []
     notes = Notes(vault, config=config, opens_links=lambda: True, start=opened.append)
     assert notes.open() is False  # nothing to open yet
     vault.mkdir()
     (vault / "About Me.md").write_text("# About Me", encoding="utf-8")
     assert notes.open() and opened == [str(vault)]
     config.write_text(json.dumps({"vaults": {"a1": {"path": str(vault).upper(), "ts": 1}}}), encoding="utf-8")
-    assert notes.open() and opened[1].startswith("obsidian://open?path=") and "Jarvis%20Vault" in opened[1]
+    assert notes.open() and opened[1].startswith("obsidian://open?path=") and "Ivaren%20Vault" in opened[1]
     p = provider(tmp_path, EventBus(), notes=notes)
     assert p.snapshot()["notes"] == {"path": str(vault), "obsidian": True}
     assert await p.action("open_notes") and len(opened) == 3

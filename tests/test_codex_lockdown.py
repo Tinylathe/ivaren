@@ -5,7 +5,7 @@ import json
 import pytest
 from aiohttp import web
 
-from jarvis.codex.server import CONFIG, CodexServer
+from ivaren.codex.server import CONFIG, CodexServer
 
 pytest.importorskip("codex_cli_bin")
 ALLOWED = {"exec", "wait", "apply_patch", "hello", "list_mcp_resource_templates", "list_mcp_resources",
@@ -26,7 +26,7 @@ def tool_names(body: dict) -> set[str]:
     return names
 
 
-async def test_only_jarvis_tools_can_touch_the_pc(tmp_path):
+async def test_only_ivaren_tools_can_touch_the_pc(tmp_path):
     bodies, target = [], tmp_path / "written.txt"
     patch = f"*** Begin Patch\\n*** Add File: {target.as_posix()}\\n+x\\n*** End Patch"
     script = (f'try {{ await tools.apply_patch("{patch}"); text("WROTE"); }} catch (e) {{ text("REFUSED " + e); }} '

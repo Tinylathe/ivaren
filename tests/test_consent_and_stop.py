@@ -5,13 +5,13 @@ import threading
 import pytest
 
 from fakes import wait_until
-from jarvis.codex.engine import CodexThread
-from jarvis.codex.server import CodexServer
-from jarvis.computer.consent import BUTTON, INPUT, ITEM, OTHER, Element, click_question, key_question
-from jarvis.computer.guard import WindowInfo
-from jarvis.computer.screen_io import Win32ScreenIO
-from jarvis.config import Tier
-from jarvis.tools.hook import make_pre_tool_use_hook
+from ivaren.codex.engine import CodexThread
+from ivaren.codex.server import CodexServer
+from ivaren.computer.consent import BUTTON, INPUT, ITEM, OTHER, Element, click_question, key_question
+from ivaren.computer.guard import WindowInfo
+from ivaren.computer.screen_io import Win32ScreenIO
+from ivaren.config import Tier
+from ivaren.tools.hook import make_pre_tool_use_hook
 from test_assistant import make, running
 from test_assistant_review import EchoSpeaker
 from test_codex import FAKE

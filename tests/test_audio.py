@@ -3,16 +3,16 @@ import asyncio
 import numpy as np
 import pytest
 
-from jarvis.audio import devices
-from jarvis.audio.chime import make_chime
-from jarvis.audio.mic import FRAME, MicStream
+from ivaren.audio import devices
+from ivaren.audio.chime import make_chime
+from ivaren.audio.mic import FRAME, MicStream
 
 
 def test_models_load_once_on_demand(monkeypatch, tmp_path):
     import sys
     from unittest.mock import Mock
-    from jarvis.audio.speaker import Speaker
-    from jarvis.stt import Transcriber
+    from ivaren.audio.speaker import Speaker
+    from ivaren.stt import Transcriber
 
     piper, whisper = Mock(), Mock()
     monkeypatch.setitem(sys.modules, "piper", piper)
