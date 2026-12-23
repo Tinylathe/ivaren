@@ -19,10 +19,12 @@ from ivaren.confirm_text import parse_yes_no
 from ivaren.local_commands import parse_local_command
 from ivaren.memory.recall import parse_recall
 from ivaren.speech_text import CodeFenceFilter, SentenceSplitter, sanitize_for_speech
+from ivaren.vad import FRAME_SECONDS, ONSET_FRAMES
 from ivaren.wake_text import is_noise_transcript, strip_wake_prefix
 
 log = logging.getLogger(__name__)
 PREROLL_FRAMES = 21  # ~1.7 s, checked for the name after a weak wake score
+MIN_SPEECH_SECONDS = 0.4  # less speech than this after a weak hit is only the end of "Ivaren", not a request
 
 
 class State(StrEnum):
@@ -271,8 +273,8 @@ class Assistant:
                 t.cancel()
             await asyncio.gather(record, *ends, return_exceptions=True)
 
-    async def _listen(self, start_timeout: float, recording: asyncio.Task | None = None) -> str | None:
-        """Record (or take the recording already running) + transcribe. Returns cleaned request text,
+    async def _listen(self, start_timeout: float, recording: Awaitable | None = None) -> str | None:
+        """Record (or wait for `recording`) + transcribe. Returns cleaned request text,
         or None (nothing usable)."""
         audio = await (recording or self._record(start_timeout))
         self.wake.reset()
@@ -293,13 +295,12 @@ class Assistant:
             return None
         return text
 
-    async def _check_name(self) -> asyncio.Task | None:
+    async def _check_name(self) -> Awaitable | None:
         """A weak wake score: transcribe the last moments while already recording what follows.
-        Returns that recording when the name was said. None: it wasn't, or mute or Stop came first."""
-        timeout = self.cfg.vad.start_timeout_seconds
+        Returns the request's recording to wait for. None: no name, or mute or Stop came first."""
         moments = np.concatenate(self._preroll)
         self._mute_changed.clear()  # an earlier mute doesn't count
-        recording = asyncio.create_task(self._record(timeout))
+        recording = asyncio.create_task(self._record(self.cfg.vad.start_timeout_seconds))
         named = False
         try:
             heard = await self.transcriber.transcribe(moments, checking_name=True)
@@ -312,11 +313,23 @@ class Assistant:
                 recording.cancel()
                 await asyncio.gather(recording, return_exceptions=True)
                 self.wake.reset()
-        if not named:
-            return None
-        if recording.done() and recording.result() is None:  # the check outlasted the wait for speech
-            return asyncio.create_task(self._record(timeout))  # so it starts again at the chime
-        return recording
+                self._preroll.clear()  # the next check must not start with this sound
+        return self._after_check(recording) if named else None
+
+    async def _after_check(self, recording: asyncio.Task):
+        """The request after a weak hit. The recording made during the name check may be over too early, with
+        nothing or only the end of "Ivaren": then record once more. What was said since is still queued."""
+        over = recording.done()  # before the chime
+        audio = await recording
+        if self._mute_changed.is_set():
+            return None  # no second recording: it would forget the mute when it starts
+        vad = self.cfg.vad
+        shortest = ONSET_FRAMES * FRAME_SECONDS + vad.end_silence_seconds + MIN_SPEECH_SECONDS
+        too_early = over if audio is None else len(audio) < shortest * 16_000
+        if not too_early:
+            return audio
+        queued = self._q.qsize() * FRAME_SECONDS  # added, so it does not use up the wait after the chime
+        return await self._record(vad.start_timeout_seconds + queued)
 
     async def _on_wake(self, hit: str) -> None:
         recording = None

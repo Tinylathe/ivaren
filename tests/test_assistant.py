@@ -5,9 +5,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fakes import FakeBus, FakeMic, FakeRecorder, FakeSpeaker, FakeTranscriber, FakeWake, wait_until
+from fakes import FakeBus, FakeMic, FakeRecorder, FakeSpeaker, FakeTranscriber, FakeWake, frame, wait_until
 from ivaren.assistant import Assistant, EchoResponder
 from ivaren.config import load_config
+from ivaren.vad import record_utterance
 
 CFG = load_config(Path(__file__).resolve().parents[1] / "config.toml")
 
@@ -145,7 +146,7 @@ class HeldRecorder:
         self.started.set()
         try:
             await self.end.wait()
-            return np.zeros(16000, dtype=np.int16)
+            return np.zeros(48000, dtype=np.int16)
         except asyncio.CancelledError:
             self.cancelled = True
             raise
@@ -153,9 +154,10 @@ class HeldRecorder:
             self.running = False
 
 
-def weak(texts, recordings=(), before=30):
+def weak(texts, recordings=(), before=30, frames=None):
     """An assistant that gets one weak wake score, plus lists of its chimes and wake detector resets."""
-    a, mic, bus, resp, ended = make([None] * before + ["candidate"], list(recordings), texts, frames=before + 10)
+    a, mic, bus, resp, ended = make([None] * before + ["candidate"], list(recordings), texts,
+                                    frames=before + 10 if frames is None else frames)
     chimes, resets = [], []
     a.chime = chimes.append
     a.wake.reset = lambda: resets.append(True)
@@ -203,13 +205,13 @@ async def test_name_found_while_still_recording_chimes_at_once():
         a.recorder.end.set()
         await wait_until(lambda: resp.calls)
     assert resp.calls[0][0] == "open notepad"
-    assert a.transcriber.lengths[:2] == [21 * 1280, 16000]  # the request without the pre-roll
+    assert a.transcriber.lengths[:2] == [21 * 1280, 48000]  # the request without the pre-roll
     assert a.transcriber.checked_name[:2] == [True, False]
     assert transcripts(bus)[0] == "open notepad"
 
 
 async def test_name_found_after_the_recording_ended_answers_it():
-    a, bus, resp, ended, chimes, resets = weak([], [16000, None])
+    a, bus, resp, ended, chimes, resets = weak([], [48000, None])
     a.transcriber = SlowCheck(["Hey Ivaren", "open notepad"])
     async with running(a):
         await wait_until(lambda: a.recorder.timeouts)
@@ -222,7 +224,7 @@ async def test_name_found_after_the_recording_ended_answers_it():
 
 
 async def test_a_check_slower_than_the_wait_for_speech_still_gives_time_after_the_chime():
-    a, bus, resp, ended, chimes, resets = weak([], [None, 16000, None])
+    a, bus, resp, ended, chimes, resets = weak([], [None, 48000, None])
     a.transcriber = SlowCheck(["Hey Ivaren", "open notepad"])
     async with running(a):
         await wait_until(lambda: a.recorder.timeouts)
@@ -259,12 +261,12 @@ async def test_muted_or_stopped_during_the_name_check_does_nothing(action, recor
         a.transcriber.go.set()
         await wait_until(lambda: resets)
         await asyncio.sleep(0.02)
-        assert not a.recorder.running
+        assert not a.recorder.running and len(a.recorder.timeouts) == 1
     assert chimes == [] and resp.calls == [] and transcripts(bus) == [] and "listening" not in bus.states()
     assert bus.states()[-1] == ("muted" if action is mute else "idle")
 
 
-@pytest.mark.parametrize("action", [mute, Assistant.interrupt])
+@pytest.mark.parametrize("action", [mute, mute_and_unmute, Assistant.interrupt])
 async def test_muted_or_stopped_while_recording_after_the_name_answers_nothing(action):
     a, bus, resp, ended, chimes, resets = weak(["Hey Ivaren", "open notepad"])
     a.recorder = HeldRecorder()
@@ -272,7 +274,7 @@ async def test_muted_or_stopped_while_recording_after_the_name_answers_nothing(a
         await wait_until(lambda: a.state == "listening")
         action(a)
         await wait_until(lambda: a.state in ("idle", "muted"))
-        assert a.recorder.cancelled
+        assert a.recorder.cancelled and len(a.recorder.timeouts) == 1
     assert chimes == ["wake"] and resp.calls == [] and transcripts(bus) == [] and len(a.transcriber.lengths) == 1
 
 
@@ -291,6 +293,134 @@ async def test_a_failing_name_check_drops_the_recording_and_keeps_listening():
     assert a.recorder.cancelled and resets == [True] and chimes == ["error"]
     assert any(k == "error" for k, _ in bus.events)
     assert bus.states() == ["idle"]
+
+
+class MarkedVad:
+    """Speech is any frame that isn't all zeros."""
+    def predict(self, f) -> float:
+        return float(f[0] != 0)
+
+
+class RealRecorder:
+    """The app's own recorder, so that its recordings have their real length."""
+    def __init__(self):
+        self.timeouts: list[float] = []
+        self.results: list = []
+
+    async def __call__(self, frames, start_timeout):
+        self.timeouts.append(start_timeout)
+        audio = await record_utterance(frames, MarkedVad(), start_timeout=start_timeout,
+                                       end_silence=CFG.vad.end_silence_seconds)
+        self.results.append(audio)
+        return audio
+
+
+def hear(mic, *parts):
+    """Puts (frames, is it speech) on the microphone."""
+    for n, speech in parts:
+        for _ in range(n):
+            mic.queues[0].put_nowait(frame(int(speech)))
+
+
+TAIL = [(2, True), (17, False)]  # "...ren", then quiet
+REQUEST = [(10, True), (14, False)]
+QUIET = [(200, False)]  # ends the follow-up
+
+
+def real(texts):
+    a, bus, resp, ended, chimes, resets = weak(texts, before=0, frames=0)
+    a.recorder = RealRecorder()
+    return a, a.mic, resp, ended, chimes
+
+
+@pytest.mark.parametrize("chime_first", [False, True])
+async def test_a_recording_with_only_the_end_of_the_name_is_made_again(chime_first):
+    a, mic, resp, ended, chimes = real([])
+    a.transcriber = SlowCheck(["Hey Ivaren", "open notepad"])
+    async with running(a):
+        await wait_until(lambda: mic.queues)
+        hear(mic, (1, False))
+        await asyncio.wait_for(a.transcriber.checking.wait(), 2)
+        if chime_first:
+            a.transcriber.go.set()
+            await wait_until(lambda: chimes)
+        hear(mic, *TAIL, *REQUEST, *QUIET)
+        if not chime_first:
+            await wait_until(lambda: a.recorder.results)
+            a.transcriber.go.set()
+        await wait_until(lambda: ended)
+    assert [t for t, _ in resp.calls] == ["open notepad"] and chimes == ["wake"]
+    assert len(a.recorder.results[0]) == 16 * 1280  # the end of the name and the closing silence
+    assert a.transcriber.lengths[:2] == [1280, 27 * 1280]  # the request: nothing of the queue was thrown away
+
+
+async def test_a_very_slow_check_does_not_use_up_the_wait_after_the_chime():
+    a, mic, resp, ended, chimes = real([])
+    a.transcriber = SlowCheck(["Hey Ivaren", "open notepad"])
+    async with running(a):
+        await wait_until(lambda: mic.queues)
+        hear(mic, (1, False), (143, False), *REQUEST, *QUIET)  # over 11 s before anything is said
+        await wait_until(lambda: a.recorder.results)
+        a.transcriber.go.set()
+        await wait_until(lambda: ended)
+    assert a.recorder.results[0] is None and [t for t, _ in resp.calls] == ["open notepad"]
+
+
+async def test_a_request_said_in_one_breath_is_recorded_once():
+    a, mic, resp, ended, chimes = real(["Hey Ivaren", "open notepad"])
+    async with running(a):
+        await wait_until(lambda: mic.queues)
+        hear(mic, (1, False), (12, True), (14, False), *QUIET)
+        await wait_until(lambda: ended)
+    assert [t for t, _ in resp.calls] == ["open notepad"]
+    assert a.recorder.timeouts == [CFG.vad.start_timeout_seconds, CFG.followup_seconds]
+
+
+async def test_quiet_after_a_quick_check_is_waited_for_only_once():
+    a, mic, resp, ended, chimes = real(["Hey Ivaren"])
+    async with running(a):
+        await wait_until(lambda: mic.queues)
+        hear(mic, (1, False), *QUIET)
+        await wait_until(lambda: a.recorder.results and a.state == "idle")
+        await asyncio.sleep(0.02)
+    assert a.recorder.timeouts == [CFG.vad.start_timeout_seconds] and a.recorder.results == [None]
+    assert chimes == ["wake"] and resp.calls == []
+
+
+class TailThenHeld(HeldRecorder):
+    async def __call__(self, frames, start_timeout):
+        if not self.timeouts:
+            self.timeouts.append(start_timeout)
+            return np.zeros(16000, dtype=np.int16)
+        return await super().__call__(frames, start_timeout)
+
+
+@pytest.mark.parametrize("action", [mute, mute_and_unmute, Assistant.interrupt])
+async def test_muted_or_stopped_during_the_second_recording_answers_nothing(action):
+    a, bus, resp, ended, chimes, resets = weak(["Hey Ivaren", "open notepad"])
+    a.recorder = TailThenHeld()
+    async with running(a):
+        await asyncio.wait_for(a.recorder.started.wait(), 2)
+        action(a)
+        await wait_until(lambda: a.state in ("idle", "muted"))
+        assert a.recorder.cancelled and len(a.recorder.timeouts) == 2
+    assert chimes == ["wake"] and resp.calls == [] and transcripts(bus) == [] and len(a.transcriber.lengths) == 1
+
+
+async def test_no_second_recording_when_muted_just_as_the_first_one_ended():
+    a = weak([])[0]
+    first = asyncio.create_task(asyncio.sleep(0, np.zeros(16000, dtype=np.int16)))
+    a._mute_changed.set()  # muted and unmuted again: a new recording would forget that
+    assert await a._after_check(first) is None
+    assert a.recorder.timeouts == []
+
+
+async def test_the_next_check_does_not_start_with_the_sound_of_a_dropped_one():
+    a, mic, bus, resp, ended = make([None] * 30 + ["candidate", None, None, "candidate"], [None, None],
+                                    ["what a nice day", "nothing"], frames=40)
+    async with running(a):
+        await wait_until(lambda: len(a.transcriber.lengths) == 2)
+    assert a.transcriber.lengths == [21 * 1280, 3 * 1280]
 
 
 async def test_after_a_clear_wake_word_the_request_is_taken_as_it_is():
