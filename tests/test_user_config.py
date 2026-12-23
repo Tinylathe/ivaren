@@ -1,6 +1,8 @@
 r"""Per-user settings live outside the repo (%APPDATA%\Ivaren\config.toml) and are layered over the defaults."""
 from pathlib import Path
 
+import pytest
+
 from ivaren.config import load_config, user_config_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,3 +55,15 @@ def test_settings_preserve_quoted_keys_comments_and_array_tables(tmp_path):
     assert '["weather"] # location' in text and '"label" = "New#city"  # keep' in text
     assert text.endswith(tables)
     assert tomllib.loads(text)["weather"] == {"label": "New#city", "lat": 1.5}
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("[wake]\nrefractory_seconds = 2.0\n", (0.85, 0.9)),                      # "Hey Ivaren": the numbers made for it
+    ('[wake]\nmodel = "alexa"\n', (0.5, 0.75)),                               # another wake word: the usual ones
+    ('[wake]\nmodel = "alexa"\nthreshold = 0.6\n', (0.6, 0.75)),              # what the user wrote always counts
+])
+def test_the_wake_word_sensitivity_fits_the_chosen_wake_word(tmp_path, text, wanted):
+    mine = tmp_path / "mine.toml"
+    mine.write_text(text, encoding="utf-8")
+    wake = load_config(user=mine).wake
+    assert (wake.threshold, wake.speaking_threshold) == wanted

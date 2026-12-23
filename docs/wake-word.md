@@ -101,9 +101,9 @@ Ivaren can load the `.onnx` file you get. Write its full path with `/` and **wit
 ```toml
 [wake]
 model = "C:/Users/you/Documents/hey_computer"    # the file is hey_computer.onnx
-threshold = 0.5             # the defaults are set for "Hey Ivaren": start lower with another model
-speaking_threshold = 0.75
 ```
+
+With another model, `threshold` starts at 0.5 and `speaking_threshold` at 0.75, because the defaults above only fit "Hey Ivaren".
 
 Keep the file outside Ivaren's own folder, because an update clears the program files. The check with speech recognition
 (`candidate_threshold`) only knows the name "Ivaren", and Ivaren's texts keep saying "Hey Ivaren".
