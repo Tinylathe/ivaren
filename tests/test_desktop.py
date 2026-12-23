@@ -1,9 +1,12 @@
 import asyncio
+import contextlib
+import os
 import threading
 import time
 
 import pytest
 
+from fakes import wait_until
 from ivaren.local_commands import parse_local_command
 from ivaren.ui.loop_thread import LoopThread
 from ivaren.ui.tray import STATE_COLORS, make_icon
@@ -145,3 +148,111 @@ def test_quit_blocks_retries_only_until_reopen_or_next_login(tmp_path, monkeypat
     start.quit()
     monkeypatch.setattr(login, "current_login", lambda: "second")
     assert start.allowed(explicit=False)
+
+
+def test_mute_in_the_tray_works_while_ivaren_is_still_starting(tmp_path):
+    from unittest.mock import Mock
+    from ivaren.config import load_config
+    from ivaren.events import EventBus
+    from ivaren.ui.desktop import DesktopApp
+    from ivaren.ui.provider import DashboardProvider
+
+    app = DesktopApp(load_config(user=False))
+    app.tray = Mock()
+    app.loop_thread = Mock(call_soon=lambda fn, *a: fn(*a))
+    bus = EventBus()
+    events = bus.subscribe()
+    app.provider = DashboardProvider(bus=bus, assistant=None, requests_path=tmp_path / "r", nightly_path=tmp_path / "n",
+                                     usage=dict, memory=dict, weather=None, mic_level=lambda: 0.0,
+                                     on_window=app.window_action)
+    app.toggle_mute()
+    assert app.is_muted() and app.provider.live_snapshot()["muted"]
+    assert events.get_nowait()["action"] == "mute"  # the window shows it at once
+    app.tray.set_state.assert_called_with("muted")
+    app.toggle_mute()
+    assert not app.is_muted() and not app.provider.live_snapshot()["muted"]
+    asyncio.run(app.provider.action("mute"))  # the window's own button
+    assert app.is_muted()
+    app.tray.set_state.assert_called_with("muted")
+    assistant = Mock(muted=True)
+    app.attach(assistant)
+    assistant.set_muted.assert_called_once_with(True)
+
+
+@pytest.mark.parametrize("case", ["tray", "window", "unmuted while connecting"])
+async def test_a_mute_chosen_while_loading_holds_before_anything_is_heard(case, monkeypatch, tmp_path):
+    """The real amain, window object and server, without a microphone, voice models or an AI."""
+    import argparse
+    import dataclasses
+    import json
+    import socket
+    import urllib.request
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from ivaren import __main__ as main
+    from ivaren.assistant import EchoResponder
+    from ivaren.audio import mic as mic_module
+    from ivaren.config import load_config
+    from ivaren.ui.desktop import DesktopApp
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    cfg = load_config(user=False)
+    cfg = dataclasses.replace(cfg, ui=dataclasses.replace(cfg.ui, port=port), paths=dataclasses.replace(
+        cfg.paths, **{f.name: tmp_path / f.name for f in dataclasses.fields(cfg.paths)}))
+    loop, muted_when_first_heard, connected = asyncio.get_running_loop(), [], asyncio.Event()
+    app = DesktopApp(cfg)
+    app.tray = Mock()
+    app.loop_thread = SimpleNamespace(call_soon=loop.call_soon_threadsafe)
+    app._windows_ready.set()
+
+    class Mic:
+        level, status, on_status = 0.0, "ok", None
+
+        def __init__(self, *a, **kw): pass
+        def start(self): pass
+        def stop(self): pass
+        def unsubscribe(self, q): pass
+
+        def subscribe(self):  # the assistant starts to listen
+            muted_when_first_heard.append(app.assistant.muted)
+            return asyncio.Queue()
+
+    def window_says(action):
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/api/action", json.dumps({"action": action}).encode(),
+                                         {"X-Ivaren-Key": app.key, "Content-Type": "application/json"})
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5)
+
+    def load(cfg):  # in a thread: the window and the tray work meanwhile
+        app.toggle_mute() if case == "tray" else window_says("mute")
+        return object(), Mock()
+
+    class Echo(EchoResponder):
+        async def close(self): pass
+
+    async def close(): pass
+    connections = SimpleNamespace(begin=connected.wait, in_use="ai", snapshot=dict, close=close)
+    monkeypatch.setattr(os, "startfile", lambda path: None, raising=False)  # Windows only
+    monkeypatch.setattr(main, "load_config", lambda path=None: cfg)
+    monkeypatch.setattr(main, "load_listening", load)
+    monkeypatch.setattr(main, "build_responder", lambda *a: (Echo(), connections))
+    monkeypatch.setattr(mic_module, "MicStream", Mic)
+    args = argparse.Namespace(config=None, echo=True, no_ui=False, serve=False, simulate=None, out_dir=None)
+    core = asyncio.create_task(main.amain(args, app))
+    try:
+        if case == "unmuted while connecting":
+            await wait_until(lambda: app.provider and app.provider.assistant, 5)
+            app.toggle_mute()
+            await asyncio.sleep(0.02)
+        connected.set()
+        await wait_until(lambda: muted_when_first_heard, 5)
+        muted = case != "unmuted while connecting"
+        assert muted_when_first_heard == [muted]
+        assert app.is_muted() is muted and app.assistant.muted is muted
+        await wait_until(lambda: app.tray.set_state.call_args and app.tray.set_state.call_args.args == (
+            "muted" if muted else "idle",))
+    finally:
+        core.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await core

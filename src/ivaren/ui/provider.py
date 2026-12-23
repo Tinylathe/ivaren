@@ -68,6 +68,11 @@ class DashboardProvider:
         if self._mute_early:
             assistant.set_muted(True)
 
+    def mute_early(self, muted: bool) -> None:
+        """Mute while the voice models still load: remembered, and shown by the windows."""
+        self._mute_early = muted
+        self.bus.publish("ui", action="mute" if muted else "unmute")
+
     def set_mic(self, status: str, problem: str | None = None) -> None:
         self._mic = {"ok": status != "lost", "problem": problem or ""}
         self.bus.publish("mic", mic=self._mic)
@@ -136,9 +141,14 @@ class DashboardProvider:
             return self._weather_last
 
     async def action(self, name: str, value=None) -> bool:
-        if self.assistant is None and name in ("mute", "unmute"):  # still starting: remember it
-            self._mute_early = name == "mute"
-            self.bus.publish("ui", action=name, value=value)
+        if name in ("mute", "unmute"):
+            if self.assistant is None:  # still starting: remember it
+                self.mute_early(name == "mute")
+            else:
+                self.assistant.set_muted(name == "mute")
+                self.bus.publish("ui", action=name, value=value)
+            if self.on_window:
+                self.on_window(name)  # the tray menu follows
             return True
         if self.assistant is None and name in ("chat", "new_chat", "interrupt"):
             return False
@@ -154,9 +164,7 @@ class DashboardProvider:
             return True
         if name in ("connect", "cancel_connect", "disconnect", "use_ai", "check_connections"):
             return bool(self.connections) and self.connections.act(name, value)
-        if name in ("mute", "unmute"):
-            self.assistant.set_muted(name == "mute")
-        elif name == "interrupt" and hasattr(self.assistant, "interrupt"):
+        if name == "interrupt" and hasattr(self.assistant, "interrupt"):
             self.assistant.interrupt()
         elif name == "open_notes" and self.notes:
             return await asyncio.to_thread(self.notes.open)

@@ -192,6 +192,7 @@ async def amain(args, desktop=None) -> int:
                 log.warning("dashboard unavailable: %s", e)
                 print(f"Dashboard unavailable ({e.strerror or e}). Change [ui] port in config.toml.", flush=True)
         if desktop:
+            desktop.provider = dashboard and dashboard.provider
             desktop.ready.set()  # the window can open now and says that Ivaren is starting
         return await run_core(args, cfg, bus, key, dashboard, desktop)
     finally:
@@ -268,6 +269,19 @@ async def run_core(args, cfg, bus, key, dashboard, desktop) -> int:
             bus.publish("connections", connections=connections.snapshot())
         if not desktop:
             print(f"Dashboard: {address}", flush=True)
+    state_watch = None
+    if desktop:
+        states = bus.subscribe()  # now, so that attach() muting the assistant is seen
+
+        async def watch_state():
+            while True:
+                e = await states.get()
+                if e["kind"] == "state":
+                    desktop.on_state(e["state"])
+                if e["kind"] in ("state", "computer", "reply_done"):
+                    desktop.on_hud_event(e)
+        state_watch = asyncio.create_task(watch_state())
+        desktop.attach(assistant)  # in the same step as the window's server, so a mute can't fall between them
     if connections:
         try:
             await connecting
@@ -316,18 +330,6 @@ async def run_core(args, cfg, bus, key, dashboard, desktop) -> int:
         return None
     assistant.on_local_command = on_local_command
 
-    state_watch = None
-    if desktop:
-        async def watch_state():
-            q = bus.subscribe()
-            while True:
-                e = await q.get()
-                if e["kind"] == "state":
-                    desktop.on_state(e["state"])
-                if e["kind"] in ("state", "computer", "reply_done"):
-                    desktop.on_hud_event(e)
-        state_watch = asyncio.create_task(watch_state())
-        desktop.attach(assistant)
     if connections:
         connections.on_switched = assistant.switch_chat  # the new AI doesn't know what was said to the other one
 

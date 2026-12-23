@@ -55,6 +55,9 @@ class Tray:
         self.icon.title = f"Ivaren — {state}"
         self.icon.update_menu()
 
+    def refresh(self) -> None:
+        self.icon.update_menu()  # the Mute checkbox
+
     def stop(self) -> None:
         try:
             self.icon.stop()

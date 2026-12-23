@@ -50,6 +50,8 @@ class DesktopApp:
         from ivaren.ui.server import new_key
         self.key = new_key()  # opens the local server to this app's own windows only
         self.assistant = None
+        self.provider = None  # the window's server, once it is up
+        self.muted = False  # chosen while the voice models still load; attach() applies it
         self.dash = self.pill = self.hud = None
         self.tray: Tray | None = None
         self.loop_thread: LoopThread | None = None
@@ -71,7 +73,12 @@ class DesktopApp:
 
     # -- called from the asyncio thread ------------------------------------
     def attach(self, assistant) -> None:
+        if self.muted:  # off before anything is heard
+            assistant.set_muted(True)
         self.assistant = assistant
+
+    def is_muted(self) -> bool:
+        return bool(self.assistant.muted if self.assistant else self.muted)
 
     def on_state(self, state: str) -> None:
         if self.tray:
@@ -144,6 +151,16 @@ class DesktopApp:
             self.show_dashboard()
         elif name == "hide_dashboard":
             self.hide_dashboard()
+        elif name in ("mute", "unmute"):
+            self._follow_mute(name == "mute")
+
+    def _follow_mute(self, muted: bool) -> None:
+        """On the asyncio thread: the tray follows a mute, from its own menu or from the window."""
+        self.muted = muted
+        if not self.assistant:
+            self.on_state("muted" if muted else "idle")  # no voice part yet that reports a state
+        if self.tray:
+            self.tray.refresh()
 
     # -- window control (thread-safe pywebview calls) ------------------------
     def _dash_visibility(self, shown: bool | None = None) -> None:
@@ -213,12 +230,19 @@ class DesktopApp:
         self._drop_pill()
 
     def toggle_mute(self) -> None:
-        a = self.assistant
-        if a and self.loop_thread:
-            def toggle():
-                a.set_muted(not a.muted)
-                a.bus.publish("ui", action="mute" if a.muted else "unmute")  # windows show it during a reply too
-            self.loop_thread.call_soon(toggle)
+        if not self.loop_thread:
+            return
+
+        def toggle():
+            muted = not self.is_muted()
+            a = self.assistant
+            if a:
+                a.set_muted(muted)
+                a.bus.publish("ui", action="mute" if muted else "unmute")  # windows show it during a reply too
+            elif self.provider:  # still starting: the window shows it at once
+                self.provider.mute_early(muted)
+            self._follow_mute(muted)
+        self.loop_thread.call_soon(toggle)
 
     def quit(self, closing=None) -> None:
         with self._close_lock:
@@ -315,7 +339,7 @@ class DesktopApp:
             self.hud.events.loaded += self._on_hud_loaded
         self.tray = Tray(on_show=self.show_dashboard, on_hide=self.hide_dashboard,
                          on_toggle_mute=self.toggle_mute, on_quit=self.quit,
-                         is_muted=lambda: bool(self.assistant and self.assistant.muted))
+                         is_muted=self.is_muted)
         self.tray.start()
         self._windows_ready.set()
         stop_watch = threading.Event()
