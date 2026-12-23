@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from ivaren.wake_text import NAME
+
 _ACTION = re.compile(  # only after a yes: "yes, please delete it"
     r"(?:delete|remove|send|install|uninstall|run|start|open|close|overwrite|replace|save|move|rename|empty"
     r"|post|publish|buy|pay|push|click|press|submit|restart|shut down)"
@@ -14,7 +16,7 @@ _ACTION = re.compile(  # only after a yes: "yes, please delete it"
 _AGREE = re.compile(
     r"(?:yes|yeah|yep|yup|yes yes|sure|of course|absolutely|definitely|certainly|affirmative|confirm(?:ed)?|correct"
     r"|please do|do it|do that|go ahead|go for it|i confirm|i agree|i(?:'m| am) sure|you (?:can|may)(?: do (?:it|that))?)(?= |$)")
-_FILLER = re.compile(r"(?:please|ivaren|hey|um|uh|er|ah|oh|well|ok|okay|alright|right|thanks|thank you|and|now|sir)(?= |$)")
+_FILLER = re.compile(rf"(?:please|{NAME}|hey|um|uh|er|ah|oh|well|ok|okay|alright|right|thanks|thank you|and|now|sir)(?= |$)")
 _NO = re.compile(r"\b(no|nope|nah|cancel|stop|don't|do not|abort|negative|never mind|leave it)\b")
 _UNSURE = re.compile(r"\b(maybe|not sure|don't know|do not know|later)\b")
 

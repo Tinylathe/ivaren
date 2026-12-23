@@ -134,7 +134,15 @@ async def test_candidate_with_prefix_strips_it_and_uses_preroll(name):
         await wait_until(lambda: ended)
     assert resp.calls[0][0] == "open notepad"
     assert a.transcriber.lengths[0] > 16000  # pre-roll frames were prepended
-    assert a.transcriber.checked_name[0] and not any(a.transcriber.checked_name[1:])
+    assert a.transcriber.checked_name == [True]
+
+
+async def test_after_a_clear_wake_word_the_request_is_taken_as_it_is():
+    a, mic, bus, resp, ended = make(["wake"], [16000, 16000, None], ["What time is it?", "Hey Ivan, open the file"])
+    async with running(a):
+        await wait_until(lambda: ended)
+    assert [c[0] for c in resp.calls] == ["What time is it?", "Hey Ivan, open the file"]
+    assert a.transcriber.checked_name == [False, False]
 
 
 @pytest.mark.parametrize("text", ["", "you", "Thank you."])

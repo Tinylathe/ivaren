@@ -34,3 +34,12 @@ def test_an_ordinary_request_gets_no_hint_and_is_never_dropped():
     text, options = hear("Open the big window.", 0.55, -0.9)  # a real voice that the model is not sure about
     assert text == "Open the big window."
     assert not options.get("hotwords")
+
+
+async def test_transcribe_passes_on_that_the_name_is_checked():
+    calls = []
+    t = Transcriber()
+    t.model = SimpleNamespace(transcribe=lambda pcm, **options: (calls.append(options), ([], None))[1])
+    await t.transcribe(np.zeros(16000, dtype=np.int16), checking_name=True)
+    await t.transcribe(np.zeros(16000, dtype=np.int16))
+    assert calls[0]["hotwords"] and not calls[1]["hotwords"]

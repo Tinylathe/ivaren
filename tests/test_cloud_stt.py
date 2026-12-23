@@ -51,9 +51,12 @@ async def test_falls_back_to_local_on_error_and_without_key():
     local = FakeLocal()
     assert await CloudTranscriber(local, api_key="k", post=boom).transcribe(AUDIO) == "local text"
     assert not local.checking_name
+    await CloudTranscriber(local, api_key="k", post=boom).transcribe(AUDIO, checking_name=True)
+    assert local.checking_name
+    local.checking_name = None
     assert await CloudTranscriber(local, api_key="", post=boom).transcribe(AUDIO, checking_name=True) == "local text"
     assert local.checking_name
-    assert local.calls == 2
+    assert local.calls == 3
 
 
 async def test_backs_off_after_failure_then_retries_cloud():
