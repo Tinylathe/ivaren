@@ -103,6 +103,8 @@ class Assistant:
     def submit_text(self, text: str) -> None:
         """A message typed in the dashboard chat; answered in text (no voice) after any current turn."""
         self._typed.put_nowait(text)
+        if self.state == State.FOLLOWUP:  # nothing is running, Ivaren only waits for more: answer now
+            self.interrupt()
 
     def interrupt(self) -> None:
         """The Stop button: ends the reply, the speech, the listening or the open question right now."""
@@ -280,6 +282,7 @@ class Assistant:
         self.wake.reset()
         if audio is None:
             return None
+        self.bus.publish("heard")  # the recording is over: the window can say so before the text is ready
         text = (await self.transcriber.transcribe(audio)).strip()
         if self._stop.is_set() or self.muted:
             return None
