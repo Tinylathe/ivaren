@@ -5,6 +5,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      window_tests:
+        description: How often to repeat the test of the real windows, to find faults that only happen sometimes
+        type: number
+        default: 0
 permissions:
   contents: read
 jobs:
@@ -48,6 +53,16 @@ jobs:
           foreach ($f in $link, "$own\src\jarvis\__init__.py", "$env:APPDATA\Jarvis\config.toml", "$env:USERPROFILE\JarvisVault\note.md") {
             if (-not (Test-Path $f)) { throw "the other copy lost $f" }
           }
+      - name: Repeat the test of the real windows
+        if: inputs.window_tests > 0
+        shell: powershell
+        run: |
+          $py, $failed = "$env:LOCALAPPDATA\Programs\Ivaren\.venv\Scripts\python.exe", 0
+          foreach ($n in 1..${{ inputs.window_tests }}) {
+            & $py -m pytest -q -rP -p no:cacheprovider tests\test_real_windows.py
+            if ($LASTEXITCODE) { $failed++ }
+          }
+          if ($failed) { throw "$failed of ${{ inputs.window_tests }} failed" }
       - name: Check model setup twice and run the tests
         shell: powershell
         run: |

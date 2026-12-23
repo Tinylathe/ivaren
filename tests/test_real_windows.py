@@ -38,15 +38,17 @@ async def core(app):
 
 
 def until(what, check, seconds=15):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
+    start, error = time.monotonic(), None
+    while time.monotonic() < start + seconds:
         try:
             if check():
-                return print("ok", what, flush=True)
+                return print("ok", what, round(time.monotonic() - start, 2), "s", flush=True)
         except Exception as e:
-            error = e
+            error = repr(e)
         time.sleep(0.05)
-    print("FAILED", what, flush=True)
+    print("FAILED", what, "- last error:", error, "- loaded:", app.dash.events.loaded.is_set(), flush=True)
+    print(app.dash.evaluate_js("JSON.stringify([location.href.split('#')[0], document.readyState, document.hidden, document.body.dataset, "
+                               "typeof session == 'object' && [session.state, session.online]])"), flush=True)
     os._exit(1)
 
 
