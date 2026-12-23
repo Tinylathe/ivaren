@@ -9,6 +9,9 @@ import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
+import pytest
+
 from fakes import wait_until
 from ivaren.assistant import State
 from ivaren.config import load_config
@@ -181,6 +184,38 @@ async def test_a_typed_message_is_answered_at_once_while_ivaren_waits_for_more()
         await wait_until(lambda: a.state == State.IDLE)
     assert [t for t, _ in resp.calls] == ["first", "second"]
     assert [d["interrupted"] for k, d in bus.events if k == "reply_done"] == [False, False]
+
+
+@pytest.mark.parametrize("typed_while", ["talking", "transcribing"])
+async def test_a_typed_message_does_not_drop_what_is_being_said_in_the_follow_up(typed_while):
+    a, mic, bus, resp, ended = make(["wake"], [16000], ["first", "and a timer"], frames=5)
+    first, reached, go = a.recorder, asyncio.Event(), asyncio.Event()
+    transcribe = a.transcriber.transcribe
+
+    async def recorder(frames, timeout):
+        if first.script:
+            return await first(frames, timeout)
+        if reached.is_set():
+            await asyncio.sleep(60)  # nobody says anything more
+        a.heard_speech()  # the user starts to talk
+        if typed_while == "talking":
+            reached.set()
+            await go.wait()
+        return np.zeros(16000, dtype=np.int16)
+
+    async def slow_transcribe(audio, **kw):
+        if typed_while == "transcribing" and a.transcriber.lengths:  # the follow-up, not the first request
+            reached.set()
+            await go.wait()
+        return await transcribe(audio, **kw)
+    a.recorder, a.transcriber.transcribe = recorder, slow_transcribe
+    async with running(a):
+        await asyncio.wait_for(reached.wait(), 2)
+        a.submit_text("typed")
+        await asyncio.sleep(0.02)
+        go.set()
+        await wait_until(lambda: len(resp.calls) == 3)  # at once, not after another wait for more
+    assert [t for t, _ in resp.calls] == ["first", "and a timer", "typed"]
 
 
 async def test_the_window_hears_that_the_recording_is_over_before_the_text_is_ready():

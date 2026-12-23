@@ -237,7 +237,8 @@ async def run_core(args, cfg, bus, key, dashboard, desktop) -> int:
     v = cfg.vad
     recorder = lambda q, start_timeout: record_utterance(  # noqa: E731
         q, vad, start_timeout=start_timeout, end_silence=v.end_silence_seconds,
-        max_seconds=v.max_utterance_seconds, speech_threshold=v.speech_threshold)
+        max_seconds=v.max_utterance_seconds, speech_threshold=v.speech_threshold,
+        on_speech=lambda: assistant.heard_speech())
     assistant = Assistant(
         cfg, mic=mic, wake=wake, recorder=recorder,
         transcriber=make_transcriber(cfg),

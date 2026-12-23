@@ -5,7 +5,7 @@ import asyncio
 import sys
 import types
 from collections import deque
-from typing import Protocol
+from typing import Callable, Protocol
 
 import numpy as np
 
@@ -59,7 +59,8 @@ def load_vad() -> Vad:
 
 async def record_utterance(frames: asyncio.Queue, vad: Vad, *, start_timeout: float,
                            end_silence: float = 0.8, max_seconds: float = 20.0,
-                           speech_threshold: float = 0.5, frame_timeout: float = 1.0) -> np.ndarray | None:
+                           speech_threshold: float = 0.5, frame_timeout: float = 1.0,
+                           on_speech: Callable[[], None] | None = None) -> np.ndarray | None:
     """None if no speech starts within start_timeout; otherwise audio until end_silence of quiet."""
     onset: deque[np.ndarray] = deque(maxlen=ONSET_FRAMES)
     chunks: list[np.ndarray] = []
@@ -77,6 +78,8 @@ async def record_utterance(frames: asyncio.Queue, vad: Vad, *, start_timeout: fl
             waited += FRAME_SECONDS
             if speech:
                 chunks.extend(onset)
+                if on_speech:
+                    on_speech()
             elif waited >= start_timeout:
                 return None
             continue

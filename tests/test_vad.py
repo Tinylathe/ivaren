@@ -27,6 +27,14 @@ async def test_returns_none_when_no_speech_starts():
     assert await record_utterance(q, ScriptVad([0.1] * 20), start_timeout=0.8) is None
 
 
+async def test_says_once_when_speech_starts():
+    started = []
+    probs = [0.0] * 3 + [0.9] * 5 + [0.0] * 10
+    q = queue_of(30)
+    await record_utterance(q, ScriptVad(probs), start_timeout=5, end_silence=0.24, on_speech=lambda: started.append(q.qsize()))
+    assert started == [26]  # at the fourth frame, while the user is still talking
+
+
 async def test_records_until_silence_and_keeps_onset():
     # 3 silent frames, 5 speech frames, then silence; end_silence 0.24 s = 3 frames
     probs = [0.0] * 3 + [0.9] * 5 + [0.0] * 10

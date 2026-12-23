@@ -89,6 +89,8 @@ class Assistant:
         self.on_turn_start: Callable[[], None] | None = None
         self._cut = False  # this turn was ended early: none of its tools may act any more
         self._mute_changed = asyncio.Event()
+        self._hearing = False  # the user is saying, or has said, something that is not dealt with yet
+        self._typed_waits = False  # a typed message that lets them finish first
         self.quit_requested = False
 
     # -- public ---------------------------------------------------------
@@ -103,8 +105,16 @@ class Assistant:
     def submit_text(self, text: str) -> None:
         """A message typed in the dashboard chat; answered in text (no voice) after any current turn."""
         self._typed.put_nowait(text)
-        if self.state == State.FOLLOWUP:  # nothing is running, Ivaren only waits for more: answer now
+        if self.state != State.FOLLOWUP:
+            return
+        if self._hearing:  # what is being said is answered first, then this
+            self._typed_waits = True
+        else:  # nothing is running, Ivaren only waits for more: answer now
             self.interrupt()
+
+    def heard_speech(self) -> None:
+        """The recorder says that the user has started to talk."""
+        self._hearing = True
 
     def interrupt(self) -> None:
         """The Stop button: ends the reply, the speech, the listening or the open question right now."""
@@ -172,6 +182,7 @@ class Assistant:
             self._idle()
 
     async def _text_turn(self, text: str) -> None:
+        self._typed_waits = False
         now = time.monotonic()
         if self._chat is not None and now - self._chat_at > CHAT_IDLE_SECONDS:
             self._end_chat()
@@ -262,7 +273,8 @@ class Assistant:
 
     async def _record(self, timeout: float):
         """Record what the user says. None when nothing was said, the microphone is muted or Stop was pressed."""
-        if self._stop.is_set() or self.muted:
+        self._hearing = False
+        if self._stop.is_set() or self.muted or (self._typed_waits and self.state == State.FOLLOWUP):
             return None
         self._mute_changed.clear()
         record = asyncio.create_task(self.recorder(self._q, timeout))
@@ -282,6 +294,7 @@ class Assistant:
         self.wake.reset()
         if audio is None:
             return None
+        self._hearing = True
         self.bus.publish("heard")  # the recording is over: the window can say so before the text is ready
         text = (await self.transcriber.transcribe(audio)).strip()
         if self._stop.is_set() or self.muted:
