@@ -1,4 +1,4 @@
-# What Jarvis needs. Setup installs the exact versions in requirements.lock and checks every download's checksum.
+# What Ivaren needs. Setup installs the exact versions in requirements.lock and checks every download's checksum.
 # After a change here, write the .lock files again (needs uv, https://docs.astral.sh/uv):
 #   foreach ($f in "requirements", "requirements-build", "requirements-cpp") {
 #     uv pip compile "$f.txt" --generate-hashes --python-version 3.11 --python-platform x86_64-pc-windows-msvc -o "$f.lock" }
@@ -6,7 +6,7 @@
 # Claude
 claude-agent-sdk==0.2.189
 
-# ChatGPT plans: OpenAI's own Codex program, pinned because Jarvis speaks its app-server protocol
+# ChatGPT plans: OpenAI's own Codex program, pinned because Ivaren speaks its app-server protocol
 openai-codex-cli-bin==0.177.4
 
 # Voice

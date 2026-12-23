@@ -1,4 +1,4 @@
-"""The AI behind Jarvis: builds the Claude or the ChatGPT (Codex) engine and switches between them while running."""
+"""The AI behind Ivaren: builds the Claude or the ChatGPT (Codex) engine and switches between them while running."""
 from __future__ import annotations
 
 import asyncio
@@ -41,7 +41,7 @@ class Engine:
 
 @dataclass
 class Shared:
-    """What both engines use: Jarvis's tools, the safety hook, the memory notes."""
+    """What both engines use: Ivaren's tools, the safety hook, the memory notes."""
     cfg: Any
     bus: Any
     vault: Any

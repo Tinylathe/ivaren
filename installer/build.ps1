@@ -1,4 +1,4 @@
-# Builds installer\Output\JarvisSetup.exe from the files that are committed in git.
+# Builds installer\Output\IvarenSetup.exe from the files that are committed in git.
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1 [-Compiler <path to ISCC.exe>]
 # Needs Inno Setup 6.4 or newer (free): winget install JRSoftware.InnoSetup
 param([string]$Compiler)
@@ -10,7 +10,7 @@ if (-not $Compiler) {
     if (-not $Compiler) { throw "Inno Setup 6 is missing: winget install JRSoftware.InnoSetup" }
 }
 $version = [regex]::Match([IO.File]::ReadAllText("$Root\pyproject.toml"), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
-$temp = Join-Path ([IO.Path]::GetTempPath()) "jarvis-build-$([guid]::NewGuid().ToString('N'))"
+$temp = Join-Path ([IO.Path]::GetTempPath()) "ivaren-build-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $temp | Out-Null
 try {
     # git archive: only committed files, so nothing private from this PC can end up in the installer
@@ -18,9 +18,9 @@ try {
     if ($LASTEXITCODE) { throw "git archive failed" }
     Expand-Archive "$temp\files.zip" "$temp\files"
     foreach ($d in "tests", "installer", ".github") { Remove-Item "$temp\files\$d" -Recurse -Force -ErrorAction SilentlyContinue }
-    & $Compiler /Qp "/DVersion=$version" "/DFiles=$temp\files" "/O$PSScriptRoot\Output" "$PSScriptRoot\Jarvis.iss"
+    & $Compiler /Qp "/DVersion=$version" "/DFiles=$temp\files" "/O$PSScriptRoot\Output" "$PSScriptRoot\Ivaren.iss"
     if ($LASTEXITCODE) { throw "Inno Setup failed" }
 } finally {
     Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
 }
-Get-Item "$PSScriptRoot\Output\JarvisSetup.exe" | Select-Object FullName, Length
+Get-Item "$PSScriptRoot\Output\IvarenSetup.exe" | Select-Object FullName, Length

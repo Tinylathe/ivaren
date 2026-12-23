@@ -28,7 +28,7 @@ async function act(action, value) {
     if (r.ok && (await r.json()).ok) return true;
     say(error, action === "open_notes" ? "Couldn’t open your notes." : "That didn’t work. Please try again.");
   } catch {
-    say(error, "Jarvis isn’t reachable right now.");
+    say(error, "Ivaren isn’t reachable right now.");
   }
   return false;
 }
@@ -62,7 +62,7 @@ function accounts() {
   }
 
   if (panel.open) panel.close();
-  say("account-title", used ? "Connections" : "Connect an AI to Jarvis");
+  say("account-title", used ? "Connections" : "Connect an AI to Ivaren");
   say(
     "explain",
     used
@@ -146,7 +146,7 @@ let pastCount = 0,
 function message(m) {
   const bot = m.who === "jarvis";
   const row = node("article", "", bot ? "msg bot" : "msg");
-  const meta = node("div", bot ? "Jarvis" : "You", "meta");
+  const meta = node("div", bot ? "Ivaren" : "You", "meta");
   if (!bot) meta.append(icon(m.who === "voice" ? "voice" : "typed"), m.who === "voice" ? "Voice" : "Typed");
   if (m.ts) meta.append(node("time", localTime(m.ts)));
   if (m.stopped) meta.append(node("small", "Stopped"));
@@ -315,7 +315,7 @@ function render(e) {
     case "reply_done":
       if ($("error").textContent === "Answer out loud. Typing won’t confirm.") say("error", "");
       chat(atEnd());
-      say("announce", e.interrupted ? "Stopped" : "Jarvis replied. " + e.text);
+      say("announce", e.interrupted ? "Stopped" : "Ivaren replied. " + e.text);
       break;
     case "error":
       say("error", e.message);

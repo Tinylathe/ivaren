@@ -28,6 +28,8 @@ def test_models_load_once_on_demand(monkeypatch, tmp_path):
     speaker.synth("first")
     speaker.synth("second")
     piper.PiperVoice.load.assert_called_once()
+    speaker.synth("I'm Ivaren.")  # spelled so that the voice says ih-VAR-en
+    assert piper.PiperVoice.load.return_value.synthesize.call_args.args == ("I'm Ivaaren.",)
 
 
 FAKE_DEVICES = [

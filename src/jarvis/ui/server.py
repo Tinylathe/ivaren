@@ -1,7 +1,7 @@
 """Local dashboard server (127.0.0.1 only): static HUD, JSON snapshot, websocket event stream, actions.
 
 Any program on the PC can reach 127.0.0.1, so everything that shows or changes something needs a key that is made
-anew at each start. Jarvis's own windows get it in the part of their address after "#", which browsers never send.
+anew at each start. Ivaren's own windows get it in the part of their address after "#", which browsers never send.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def create_app(provider, port: int, key: str) -> web.Application:
         if origin is not None and origin not in {f"http://{h}" for h in allowed}:
             return web.Response(status=403, text="forbidden origin")
         if request.path.startswith(("/api/", "/ws")) and not has_key(request):
-            return web.Response(status=401, text="this needs Jarvis's own window")
+            return web.Response(status=401, text="this needs Ivaren's own window")
         return await handler(request)
 
     def has_key(request) -> bool:

@@ -27,7 +27,7 @@ class DiagnosticFormatter(logging.Formatter):
 def setup_logging(cfg, verbose: bool) -> None:
     cfg.paths.logs.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-    fh = logging.FileHandler(cfg.paths.logs / "jarvis.log", encoding="utf-8")
+    fh = logging.FileHandler(cfg.paths.logs / "ivaren.log", encoding="utf-8")
     fh.setFormatter(DiagnosticFormatter())
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
@@ -49,7 +49,7 @@ async def print_events(bus) -> None:
         elif k == "transcript":
             print(f"  you: {e['text']}", flush=True)
         elif k == "reply_done":
-            print(f"  jarvis: {e['text']}", flush=True)
+            print(f"  ivaren: {e['text']}", flush=True)
         elif k == "error":
             print(f"  ! {e.get('message')}", flush=True)
 
@@ -248,7 +248,7 @@ async def amain(args, desktop=None) -> int:
     dashboard = None
     from jarvis.ui.server import new_key
     key = desktop.key if desktop else new_key()
-    address = f"http://127.0.0.1:{cfg.ui.port}/#{key}"  # whoever has it controls Jarvis: shown in the console, never logged
+    address = f"http://127.0.0.1:{cfg.ui.port}/#{key}"  # whoever has it controls Ivaren: shown in the console, never logged
     if cfg.ui.enabled and (args.serve or not args.no_ui):
         try:
             dashboard = await start_dashboard(cfg, bus, assistant, mic, responder, key,
@@ -295,7 +295,7 @@ async def amain(args, desktop=None) -> int:
     if connections:
         connections.on_switched = assistant.switch_chat  # the new AI doesn't know what was said to the other one
 
-    print("Jarvis is listening. Say 'hey jarvis'. Ctrl+C to quit.", flush=True)
+    print("Ivaren is listening. Say 'hey jarvis'. Ctrl+C to quit.", flush=True)
     run = asyncio.create_task(assistant.run())
     try:
         if args.simulate:
@@ -346,7 +346,7 @@ def main() -> None:
     cfg = load_config(args.config)
     setup_logging(cfg, args.verbose)
     if removed:
-        log.warning("removed from Jarvis's environment: %s", ", ".join(removed))
+        log.warning("removed from Ivaren's environment: %s", ", ".join(removed))
     login = None
     if cfg.ui.enabled and not (args.simulate or args.no_ui or args.echo):
         from jarvis.login import LoginStart
@@ -354,12 +354,12 @@ def main() -> None:
         # Login task: pythonw -m jarvis. Desktop shortcut: pythonw -m jarvis --show.
         if not login.allowed(explicit=args.show or not Path(sys.executable).stem.lower().startswith("pythonw")):
             return
-    if not args.simulate:  # simulations may run beside the real Jarvis
+    if not args.simulate:  # simulations may run beside the real Ivaren
         from jarvis.single_instance import acquire, request_show
         if acquire() is None:
             if not args.show or request_show():
                 sys.exit(0)
-            msg = "Jarvis is already running (see the tray icon); not starting a second copy."
+            msg = "Ivaren is already running (see the tray icon); not starting a second copy."
             log.warning(msg)
             print(msg, flush=True)
             sys.exit(0)

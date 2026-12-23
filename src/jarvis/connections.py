@@ -1,6 +1,6 @@
-"""Connecting an AI: which accounts are signed in, the sign-in itself, and which one Jarvis uses.
+"""Connecting an AI: which accounts are signed in, the sign-in itself, and which one Ivaren uses.
 
-Jarvis never sees a password or a token. ChatGPT sign-in is done by Codex and Claude sign-in by Claude Code, both in
+Ivaren never sees a password or a token. ChatGPT sign-in is done by Codex and Claude sign-in by Claude Code, both in
 the company's own browser page; those programs keep the login.
 
 In a terminal:  python -m jarvis.connections [chatgpt-account | claude-account]
@@ -15,7 +15,7 @@ import sys
 import webbrowser
 from typing import Awaitable, Callable
 
-from jarvis.claude.auth import KEY_VAR, check_login, cli_path, without_keys
+from jarvis.claude.auth import check_login, cli_path, own_key, without_keys
 from jarvis.codex.server import CodexError, CodexRefused, CodexServer, codex_cli
 
 log = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ NOT_FINISHED = "Sign-in didn't finish. Try again."
 
 
 def _explain(e: Exception) -> str:
-    """Jarvis's own messages only: what Codex says about an account can contain the e-mail address."""
+    """Ivaren's own messages only: what Codex says about an account can contain the e-mail address."""
     return "ChatGPT had a problem. Try again." if isinstance(e, CodexRefused) else str(e)
 
 
@@ -36,7 +36,7 @@ async def claude_sign_in() -> asyncio.subprocess.Process:
     """Claude Code's own sign-in, in its own window: it opens the browser and can ask for a code."""
     cli = cli_path()
     if not cli:
-        raise CodexError("Claude Code isn't installed. Run Install-Jarvis.bat again to add it.")
+        raise CodexError("Claude Code isn't installed. Run Install-Ivaren.bat again to add it.")
     flags = {"creationflags": 0x10} if sys.platform == "win32" else {}  # CREATE_NEW_CONSOLE
     return await asyncio.create_subprocess_exec(cli, "auth", "login", env=without_keys(dict(os.environ)), **flags)
 
@@ -52,7 +52,7 @@ class Connections:
         self.in_use: str | None = None
         self.on_switched: Callable[[], None] | None = None
         self.items = {m: {"status": "checking", "detail": ""} for m in (CHATGPT, CLAUDE)}
-        if mode == KEY or os.environ.get(KEY_VAR):
+        if mode == KEY or own_key():
             self.items[KEY] = {"status": "checking", "detail": ""}
         self._task: asyncio.Task | None = None  # one sign-in, check or switch at a time
         self._connecting = self._closing = False
@@ -118,13 +118,13 @@ class Connections:
         if st.ok:
             self._set(mode, "connected", "Your Claude plan" if mode == CLAUDE else "Pay per use")
         elif st.cli_path is None:
-            self._set(mode, "missing", "Run Install-Jarvis.bat again to add Claude Code.")
+            self._set(mode, "missing", "Run Install-Ivaren.bat again to add Claude Code.")
         else:
             self._set(mode, "disconnected", "" if st.auth_method in (None, "none") else st.message)
 
     async def _check_chatgpt(self) -> None:
         if not codex_cli() and self.server.command is None:
-            self._set(CHATGPT, "missing", "Run Install-Jarvis.bat again to add Codex.")
+            self._set(CHATGPT, "missing", "Run Install-Ivaren.bat again to add Codex.")
             return
         try:
             account = (await self.server.request("account/read", {"refreshToken": False}))["account"]
@@ -231,7 +231,7 @@ class Connections:
             self.on_switched()
 
     async def disconnect(self, mode: str) -> bool:
-        """Signs Jarvis out of ChatGPT. Claude Code's login is shared with other programs, so Jarvis leaves it."""
+        """Signs Ivaren out of ChatGPT. Claude Code's login is shared with other programs, so Ivaren leaves it."""
         if mode != CHATGPT:
             return False
         if self.in_use == CHATGPT:

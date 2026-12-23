@@ -26,7 +26,7 @@ def test_write(pc):
     assert d.action == "confirm" and "thesis.txt" in d.spoken
     assert pc("Write", file_path="~/Documents/new.txt", content="hi").action == "allow"
     assert pc("Write", file_path="~/Documents/empty.txt", content="hi").action == "allow"
-    assert pc("Write", file_path="draft.txt", content="hi").action == "allow"  # Jarvis's own workspace
+    assert pc("Write", file_path="draft.txt", content="hi").action == "allow"  # Ivaren's own workspace
 
 
 def test_edit(pc):

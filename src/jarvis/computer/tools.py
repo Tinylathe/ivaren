@@ -275,7 +275,7 @@ class ComputerTools:
             return await self.look()
 
         @tool("mouse", "Use the mouse at screenshot coordinates. action = move | click | double_click | "
-              "right_click | drag (needs x2, y2) | scroll (amount: negative = down). Jarvis asks the user itself "
+              "right_click | drag (needs x2, y2) | scroll (amount: negative = down). Ivaren asks the user itself "
               "before clicking a button that says delete, send, buy or the like. It can't recognise a button without "
               "a name, such as an icon: use ask_permission before clicking one of those that does such a thing.",
               {"type": "object", "required": ["action", "x", "y"], "properties": {
@@ -287,7 +287,7 @@ class ComputerTools:
                                     args.get("x2"), args.get("y2"), args.get("amount"))
 
         @tool("keyboard", "Type text into the active window, or press keys/shortcuts like 'enter', 'ctrl+s', "
-              "'alt+tab', 'win'. Give either text or keys. A line break in text presses Enter, and Jarvis asks the user "
+              "'alt+tab', 'win'. Give either text or keys. A line break in text presses Enter, and Ivaren asks the user "
               "itself when Enter or Delete could send or delete something.",
               {"type": "object", "properties": {"text": {"type": "string"}, "keys": {"type": "string"}}})
         async def _keyboard(args):

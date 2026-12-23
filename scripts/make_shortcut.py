@@ -1,4 +1,4 @@
-"""Create the J.A.R.V.I.S. icon and a "Jarvis" shortcut on the Desktop (Bureau) that opens the big window.
+"""Create the icon and an "Ivaren" shortcut on the Desktop (Bureau) that opens the big window.
 
 Run: .venv\Scripts\python.exe scripts\make_shortcut.py
 """
@@ -38,7 +38,7 @@ def main() -> None:
     import win32com.client
     shell = win32com.client.Dispatch("WScript.Shell")
     desktop = Path(shell.SpecialFolders("Desktop"))
-    path = desktop / "Jarvis.lnk"
+    path = desktop / "Ivaren.lnk"
     lnk = shell.CreateShortcut(str(path))
     if path.exists() and Path(lnk.WorkingDirectory) != ROOT:
         raise FileExistsError("Another copy already has a Desktop shortcut. It was left alone.")
@@ -46,9 +46,9 @@ def main() -> None:
     lnk.Arguments = "-m jarvis --show"
     lnk.WorkingDirectory = str(ROOT)
     lnk.IconLocation = f"{ICON},0"
-    lnk.Description = "J.A.R.V.I.S. - open the window (chat by typing or voice)"
+    lnk.Description = "Ivaren - open the window (chat by typing or voice)"
     lnk.Save()
-    print(f"shortcut: {desktop / 'Jarvis.lnk'}")
+    print(f"shortcut: {desktop / 'Ivaren.lnk'}")
 
 
 if __name__ == "__main__":

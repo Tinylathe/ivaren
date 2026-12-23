@@ -1,4 +1,4 @@
-"""Run the asyncio side of Jarvis in a background thread (pywebview must own the main thread)."""
+"""Run the asyncio side of Ivaren in a background thread (pywebview must own the main thread)."""
 from __future__ import annotations
 
 import asyncio

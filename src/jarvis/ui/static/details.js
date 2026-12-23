@@ -210,7 +210,7 @@ function logEntry(e) {
     description = node("div");
   const titles = {
     transcript: "You",
-    reply_done: "Jarvis replied",
+    reply_done: "Ivaren replied",
     state: "Status",
     computer: "On screen",
     confirm: "Spoken approval",

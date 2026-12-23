@@ -1,4 +1,4 @@
-# Stand-in for a user's %APPDATA%\Jarvis\config.toml during tests (generic example data).
+# Stand-in for a user's %APPDATA%\Ivaren\config.toml during tests (generic example data).
 [protect]
 paths = ["~/Downloads/Acme", "~/Downloads/Taxes", "~/Downloads/Ledger", "~/Downloads/Ledger_Full_2024"]
 keywords = ["Acme", "Taxes", "Ledger"]

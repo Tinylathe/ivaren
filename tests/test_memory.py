@@ -31,7 +31,7 @@ def test_write_conversation_frontmatter_and_safe_filename(tmp_path):
     p = v.write_conversation(conv(), 'Q3: slides/plan? "final"', "We outlined the Q3 deck.")
     assert p.parent.name == "Conversations" and not set(':?/"') & set(p.name)
     text = p.read_text(encoding="utf-8")
-    assert text.startswith("---\n") and "session_id: s-1" in text and "jarvis/conversation" in text
+    assert text.startswith("---\n") and "session_id: s-1" in text and "ivaren/conversation" in text and "**Ivaren:**" in text
     assert "We outlined the Q3 deck." in text and "plan the Q3 slides" in text
 
 

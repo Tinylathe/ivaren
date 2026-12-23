@@ -87,7 +87,8 @@ async def test_spoken_override_changes_model_without_a_new_thread(rig):
 
 
 async def test_keys_never_reach_codex(rig, monkeypatch, tmp_path):
-    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "JARVIS_ANTHROPIC_API_KEY", "GROQ_API_KEY", "CODEX_API_KEY"):
+    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "IVAREN_ANTHROPIC_API_KEY", "JARVIS_ANTHROPIC_API_KEY",
+              "GROQ_API_KEY", "CODEX_API_KEY"):
         monkeypatch.setenv(k, "x")
     assert not [k for k in codex_env(tmp_path) if k.upper().endswith("_API_KEY")]
 
@@ -167,8 +168,9 @@ async def test_delete_needs_a_spoken_yes(rig):
 
 @pytest.mark.parametrize("name,args", [
     ("Read", {"file_path": "~/.ssh/id_rsa"}), ("Read", {"file_path": "~/.codex/auth.json"}),
-    ("Read", {"file_path": "~/.jarvis/codex/auth.json"}),
+    ("Read", {"file_path": "~/.jarvis/codex/auth.json"}), ("Read", {"file_path": "~/.ivaren/codex/auth.json"}),
     ("Write", {"file_path": "~/AppData/Roaming/Jarvis/config.toml", "content": "x"}),
+    ("Write", {"file_path": "~/AppData/Roaming/Ivaren/config.toml", "content": "x"}),
     ("PowerShell", {"command": "type ~\\.jarvis\\codex\\auth.json"}),
     ("Write", {"file_path": "C:/Windows/x.txt", "content": "x"}), ("Grep", {"pattern": "x", "path": "~/.claude"})])
 async def test_off_limits_places_stay_off_limits(rig, name, args):
@@ -330,9 +332,10 @@ async def test_a_conversation_is_summarized_only_by_the_ai_it_was_held_with():
 def test_other_programs_get_no_keys(monkeypatch, tmp_path):
     from jarvis.claude.auth import sdk_env
     from jarvis.codex.server import codex_env
-    for k in ("GROQ_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "JARVIS_ANTHROPIC_API_KEY"):
+    for k in ("GROQ_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "IVAREN_ANTHROPIC_API_KEY",
+              "JARVIS_ANTHROPIC_API_KEY"):
         monkeypatch.setenv(k, "secret-value")
     assert "secret-value" not in codex_env(tmp_path).values()
     claude = sdk_env()
     assert [k for k, v in claude.items() if v == "secret-value"] == ["CLAUDE_CODE_OAUTH_TOKEN"]
-    assert claude["GROQ_API_KEY"] == ""  # blank, because the SDK merges this with Jarvis's environment
+    assert claude["GROQ_API_KEY"] == ""  # blank, because the SDK merges this with Ivaren's environment

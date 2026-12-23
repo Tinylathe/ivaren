@@ -1,6 +1,6 @@
 """A stand-in for `codex app-server`: just enough of its JSON-RPC protocol for the tests.
 
-State lives in files in CODEX_HOME: "signed_in" (the plan) and "calls.jsonl" (what Jarvis asked).
+State lives in files in CODEX_HOME: "signed_in" (the plan) and "calls.jsonl" (what Ivaren asked).
 """
 import json
 import os

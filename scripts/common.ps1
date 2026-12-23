@@ -6,7 +6,7 @@ try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { 
 
 function Get-SignedDownload([string]$Url, [string]$Name, [string]$Publisher) {
     # Downloads a program and refuses it unless Windows confirms that this publisher signed it.
-    $folder = Join-Path ([IO.Path]::GetTempPath()) "jarvis-setup-$([guid]::NewGuid().ToString('N'))"
+    $folder = Join-Path ([IO.Path]::GetTempPath()) "ivaren-setup-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory $folder | Out-Null
     $file = Join-Path $folder $Name
     $ProgressPreference = "SilentlyContinue"   # the progress bar makes downloads many times slower
@@ -19,17 +19,19 @@ function Get-SignedDownload([string]$Url, [string]$Name, [string]$Publisher) {
     $file
 }
 
-function Get-JarvisTask([string]$Root) {
-    # Jarvis's scheduled tasks, but only the ones that start the copy in this folder.
-    Get-ScheduledTask -TaskPath "\" -TaskName "Jarvis", "Jarvis Nightly" -ErrorAction SilentlyContinue | Where-Object {
+function Get-IvarenTask([string]$Root) {
+    # Ivaren's scheduled tasks, but only the ones that start the copy in this folder. Until 0.3.1 its name was Jarvis.
+    Get-ScheduledTask -TaskPath "\" -TaskName "Ivaren", "Ivaren Nightly", "Jarvis", "Jarvis Nightly" -ErrorAction SilentlyContinue | Where-Object {
         @($_.Actions | Where-Object { "$($_.WorkingDirectory)".TrimEnd('\') -ieq $Root.TrimEnd('\') }).Count
     }
 }
 
-function Remove-JarvisShortcut([string]$Root) {
+function Remove-IvarenShortcut([string]$Root, [string[]]$Names = @("Ivaren", "Jarvis")) {
     # The Desktop shortcut, but only if it opens the copy in this folder.
-    $link = Join-Path ([Environment]::GetFolderPath("Desktop")) "Jarvis.lnk"
-    if ((Test-Path $link) -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory -ieq $Root) {
-        Remove-Item $link
+    foreach ($name in $Names) {
+        $link = Join-Path ([Environment]::GetFolderPath("Desktop")) "$name.lnk"
+        if ((Test-Path $link) -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory -ieq $Root) {
+            Remove-Item $link
+        }
     }
 }

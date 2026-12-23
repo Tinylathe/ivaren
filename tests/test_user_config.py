@@ -1,4 +1,4 @@
-r"""Per-user settings live outside the repo (%APPDATA%\Jarvis\config.toml) and are layered over the defaults."""
+r"""Per-user settings live outside the repo (%APPDATA%\Ivaren\config.toml) and are layered over the defaults."""
 from pathlib import Path
 
 from jarvis.config import load_config, user_config_path
@@ -27,7 +27,7 @@ def test_user_layer_overrides_only_what_it_sets(tmp_path, monkeypatch):
 def test_default_user_config_is_under_appdata(monkeypatch):
     monkeypatch.delenv("JARVIS_USER_CONFIG")
     monkeypatch.setenv("APPDATA", r"C:\Users\x\AppData\Roaming")
-    assert user_config_path() == Path(r"C:\Users\x\AppData\Roaming\Jarvis\config.toml")
+    assert user_config_path() == Path(r"C:\Users\x\AppData\Roaming\Ivaren\config.toml")
 
 
 def test_groq_requires_consent_even_with_key(tmp_path, monkeypatch):

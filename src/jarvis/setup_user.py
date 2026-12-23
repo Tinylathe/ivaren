@@ -1,4 +1,4 @@
-"""Installer helper: write this user's own settings to %APPDATA%\\Jarvis\\config.toml.
+"""Installer helper: write this user's own settings to %APPDATA%\\Ivaren\\config.toml.
 
     python -m jarvis.setup_user --mode claude-account --city "Lyon"
 
@@ -68,7 +68,7 @@ def save_settings(path: Path, changes: dict[str, dict]) -> None:
     try:
         before = path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        before = "# Your own Jarvis settings (layered over the shipped config.toml). Not part of the app's files.\n"
+        before = "# Your own Ivaren settings (layered over the shipped config.toml). Not part of the app's files.\n"
     wanted = tomllib.loads(before)
     lines = before.splitlines()
     for section, values in changes.items():

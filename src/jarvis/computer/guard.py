@@ -32,12 +32,12 @@ def _folder_reason(folder: str, protect, home: Path) -> str | None:
     if _is_secret(p, home):
         return "secrets folder"
     if _under(p, PROJECT_ROOT):
-        return "Jarvis's own folder"
+        return "Ivaren's own folder"
     return None
 
 
 def protected_reason(w: WindowInfo, protect, home: Path) -> str | None:
-    """Why this window is off-limits, or None if Jarvis may look at and use it."""
+    """Why this window is off-limits, or None if Ivaren may look at and use it."""
     exe = PureWindowsPath(w.exe or "").name.lower()
     if exe in protect.programs:
         return f"system tool ({exe})"

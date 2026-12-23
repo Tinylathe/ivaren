@@ -37,7 +37,7 @@ def make_pre_tool_use_hook(get_confirmer: Callable[[], Confirmer | None], *, hom
         if d.action == "allow":
             return _out("allow", d.reason)
         if d.action == "block":
-            return _out("deny", f"Blocked by Jarvis's safety policy ({d.reason}). Do not retry or work around it; "
+            return _out("deny", f"Blocked by Ivaren's safety policy ({d.reason}). Do not retry or work around it; "
                                 "tell the user briefly.")
         confirm = get_confirmer()
         ok = bool(confirm) and bool(await confirm(d.spoken))

@@ -1,9 +1,9 @@
-"""Jarvis — personal voice assistant. Personal use only; uses your own ChatGPT or Claude sign-in."""
-__version__ = "0.3.1"
+"""Ivaren — personal voice assistant. Personal use only; uses your own ChatGPT or Claude sign-in."""
+__version__ = "0.4.0"
 
 
 def _load_cpp_libraries() -> None:
-    """On a PC without Microsoft's C++ libraries, setup puts a copy next to Jarvis's own Python (no administrator
+    """On a PC without Microsoft's C++ libraries, setup puts a copy next to Ivaren's own Python (no administrator
     needed). Speech recognition and the voice find them only if they are loaded first."""
     import ctypes
     import sys

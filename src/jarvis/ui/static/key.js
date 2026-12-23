@@ -1,4 +1,4 @@
-// The key of this Jarvis, from the window's address (after "#"). Without it the server shows nothing.
+// The key of this Ivaren, from the window's address (after "#"). Without it the server shows nothing.
 (() => {
   const given = location.hash.slice(1);
   if (given) {

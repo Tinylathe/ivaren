@@ -7,6 +7,7 @@ from jarvis.wake_text import is_noise_transcript, strip_wake_prefix
     ("Hey, Jarvis. What time is it?", "What time is it?"),
     ("jarvis open notepad", "open notepad"),
     ("Jarvis, play music", "play music"),
+    ("Ivaren, play music", "play music"),
     ("OK Jarvis turn it up", "turn it up"),
     ("hi jervis what's up", "what's up"),
     ("Javis, lock the screen.", "lock the screen."),

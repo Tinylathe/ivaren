@@ -1,4 +1,4 @@
-"""The installed Codex CLI, with Jarvis's settings, against a local fake model server: which tools does the model get,
+"""The installed Codex CLI, with Ivaren's settings, against a local fake model server: which tools does the model get,
 and is Codex's own way of changing files really dead? Run this after changing the pinned version. No account needed."""
 import json
 

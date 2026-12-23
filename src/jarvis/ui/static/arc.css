@@ -162,7 +162,7 @@ time {
   color: var(--violet);
 }
 #reply:before {
-  content: "Jarvis";
+  content: "Ivaren";
   color: var(--accent);
 }
 #notice {

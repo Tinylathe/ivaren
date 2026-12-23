@@ -181,11 +181,17 @@ def _section(cls, data: dict, **overrides):
     return cls(**known)
 
 
+def kept(new: Path, old: Path) -> Path:
+    """Until 0.3.1 the app was called Jarvis. Whoever used it then keeps their folder: nothing is moved or lost."""
+    return old if old.exists() and not new.exists() else new
+
+
 def user_config_path() -> Path:
     """This user's own settings (protected folders, city, sign-in...), kept outside the repo."""
     if os.environ.get("JARVIS_USER_CONFIG"):
         return Path(os.environ["JARVIS_USER_CONFIG"])
-    return Path(os.environ.get("APPDATA") or Path.home()) / "Jarvis" / "config.toml"
+    folder = Path(os.environ.get("APPDATA") or Path.home())
+    return kept(folder / "Ivaren" / "config.toml", folder / "Jarvis" / "config.toml")
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -235,9 +241,12 @@ def load_config(path: Path | None = None, user: bool = True) -> Config:
     codex_tiers = {n: Tier(x.get(n, {}).get("model", ""), _effort(x.get(n, {}).get("effort"))) for n in tiers}
 
     p = raw.get("paths", {})
-    paths = PathsCfg(*(_path(p.get(k, d), root) for k, d in (
-        ("workspace", "~/JarvisWorkspace"), ("vault", "~/JarvisVault"),
-        ("data", "data"), ("logs", "logs"), ("models", "models"))))
+
+    def own_folder(key: str, name: str) -> Path:
+        path = _path(p.get(key, f"~/Ivaren{name}"), root)
+        return kept(path, _path(f"~/Jarvis{name}", root)) if path == _path(f"~/Ivaren{name}", root) else path
+    paths = PathsCfg(own_folder("workspace", "Workspace"), own_folder("vault", "Vault"), *(
+        _path(p.get(k, k), root) for k in ("data", "logs", "models")))
 
     t = raw.get("tts", {})
     n = raw.get("nightly", {})

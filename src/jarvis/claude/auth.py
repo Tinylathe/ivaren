@@ -1,9 +1,9 @@
-"""Sign-in checks for Jarvis's AI.
+"""Sign-in checks for Ivaren's AI.
 
 Three modes ([auth] mode in config.toml):
 - "claude-account" (default): the local Claude Code subscription login; any API key in the environment is removed,
   so it can never silently bill the API.
-- "anthropic-key": an Anthropic API key, read only from JARVIS_ANTHROPIC_API_KEY (a deliberate opt-in).
+- "anthropic-key": an Anthropic API key, read only from IVAREN_ANTHROPIC_API_KEY (a deliberate opt-in).
 - "chatgpt-account": a ChatGPT plan through Codex, see connections.py and codex/server.py.
 
 We ask the CLI (`claude auth status`) and read only `loggedIn` / `authMethod` / `loginExpiresAt`.
@@ -16,7 +16,7 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass
-from typing import Callable, MutableMapping
+from typing import Callable, Mapping, MutableMapping
 
 BLOCKED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
 
@@ -39,15 +39,21 @@ def scrub_env(env: MutableMapping[str, str]) -> list[str]:
 
 
 MODES = ("claude-account", "anthropic-key", "chatgpt-account")
-KEY_VAR = "JARVIS_ANTHROPIC_API_KEY"
+KEY_VAR = "IVAREN_ANTHROPIC_API_KEY"
+OLD_KEY_VAR = "JARVIS_ANTHROPIC_API_KEY"  # its name until 0.3.1, still read
 
 
 # Other sign-ins and keys. A program gets only its own.
-OTHER_KEYS = (KEY_VAR, "GROQ_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN")
+OTHER_KEYS = (KEY_VAR, OLD_KEY_VAR, "GROQ_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN")
+
+
+def own_key(env: Mapping[str, str] = os.environ) -> str:
+    """The Anthropic key the user gave this app, if any."""
+    return env.get(KEY_VAR) or env.get(OLD_KEY_VAR) or ""
 
 
 def without_keys(env: MutableMapping[str, str]) -> dict[str, str]:
-    """For programs that need none of Jarvis's keys: the shell, Codex, sign-in windows."""
+    """For programs that need none of Ivaren's keys: the shell, Codex, sign-in windows."""
     scrub_env(env)
     mine = {*OTHER_KEYS, "CLAUDE_CODE_OAUTH_TOKEN"}
     return {k: v for k, v in env.items() if k.upper() not in mine}
@@ -56,9 +62,9 @@ def without_keys(env: MutableMapping[str, str]) -> dict[str, str]:
 def sdk_env(mode: str = "claude-account") -> dict[str, str]:
     env = dict(os.environ)
     scrub_env(env)
-    key = env.get(KEY_VAR)
+    key = own_key(env)
     for k in [k for k in env if k.upper() in OTHER_KEYS]:
-        env[k] = ""  # blank, not removed: the Agent SDK adds these values on top of Jarvis's own environment
+        env[k] = ""  # blank, not removed: the Agent SDK adds these values on top of Ivaren's own environment
     if mode == "anthropic-key" and key:
         env["ANTHROPIC_API_KEY"] = key
     return env
@@ -82,17 +88,17 @@ def check_login(mode: str = "claude-account", run: Callable = subprocess.run) ->
     if mode == "claude-account":
         return check_claude_login(run)
     if mode == "anthropic-key":
-        key = os.environ.get(KEY_VAR, "")
+        key = own_key()
         if not key.startswith("sk-ant-"):
             return LoginStatus(False, cli_path(), "api-key",
                                f"No Anthropic API key found. Set the {KEY_VAR} environment variable "
-                               "(run Install-Jarvis.bat again to enter it).")
+                               "(run Install-Ivaren.bat again to enter it).")
         return LoginStatus(True, cli_path(), "api-key", "Using your Anthropic API key (pay-per-use).")
     if mode == "chatgpt-account":  # whether someone is signed in is known only once Codex runs
         from jarvis.codex.server import codex_cli
         cli = codex_cli()
         return LoginStatus(bool(cli), cli, "chatgpt", "Using your ChatGPT plan." if cli else
-                           "Codex isn't installed. Run Install-Jarvis.bat again to add it.")
+                           "Codex isn't installed. Run Install-Ivaren.bat again to add it.")
     return LoginStatus(False, None, None, f"Unknown sign-in mode '{mode}'. Use one of: {', '.join(MODES)}.")
 
 
@@ -112,5 +118,5 @@ def check_claude_login(run: Callable = subprocess.run) -> LoginStatus:
     if method != "claude.ai":
         return LoginStatus(False, cli, method,
                            f"Claude Code is using '{method}' instead of your claude.ai subscription login. "
-                           "Jarvis refuses to run on API billing. Run: claude auth login")
+                           "Ivaren refuses to run on API billing. Run: claude auth login")
     return LoginStatus(True, cli, method, "Logged in with your Claude subscription.", data.get("loginExpiresAt"))

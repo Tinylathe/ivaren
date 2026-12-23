@@ -1,4 +1,4 @@
-"""Only one Jarvis may run at a time (two would both answer the wake word and fight over the dashboard port)."""
+"""Only one Ivaren may run at a time (two would both answer the wake word and fight over the dashboard port)."""
 import uuid
 
 from jarvis.single_instance import acquire, release

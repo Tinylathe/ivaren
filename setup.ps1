@@ -1,14 +1,14 @@
-# Jarvis setup for Windows 10/11. Safe to re-run. JarvisSetup.exe, install.ps1 and Install-Jarvis.bat all run this.
+# Ivaren setup for Windows 10/11. Safe to re-run. IvarenSetup.exe, install.ps1 and Install-Ivaren.bat all run this.
 #   powershell -ExecutionPolicy Bypass -File .\setup.ps1 [-NoQuestions] [-WithNightly] [-WithObsidian]
 # Python packages are checked against the checksums in requirements.lock. Programs must be signed by their maker.
 param(
     [switch]$NoQuestions,   # ask nothing: keep the current choices, except those given below
     [string]$City,          # your city, for the weather panel
-    [switch]$Autostart,     # start Jarvis at login
+    [switch]$Autostart,     # start Ivaren at login
     [switch]$NoAutostart,   # don't, and remove the setting if it was there
     [switch]$WithNightly,   # optional: local Qwen models + nightly memory indexer (needs Ollama, ~8 GB)
-    [switch]$WithObsidian,  # optional: install Obsidian and show Jarvis's notes in it
-    [switch]$NoShortcut     # no Desktop shortcut, and remove this Jarvis's one
+    [switch]$WithObsidian,  # optional: install Obsidian and show Ivaren's notes in it
+    [switch]$NoShortcut     # no Desktop shortcut, and remove this Ivaren's one
 )
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
@@ -25,7 +25,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Body, [switch]$Optional) {
         if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE" }
         Write-Host "   [OK] $Name" -ForegroundColor Green
     } catch {
-        if ($Optional) {   # Jarvis works without it
+        if ($Optional) {   # Ivaren works without it
             Write-Host "   [SKIPPED] $Name : $_" -ForegroundColor Yellow
             $script:Skipped += "${Name}: $_"
         } else {
@@ -48,10 +48,10 @@ function Read-Secret([string]$Prompt) {
 }
 
 Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host "  Jarvis setup  (takes 5 to 15 minutes)" -ForegroundColor Cyan
+Write-Host "  Ivaren setup  (takes 5 to 15 minutes)" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
-# Never let a stray API key leak into this setup or into Jarvis.
+# Never let a stray API key leak into this setup or into Ivaren.
 Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue
 Remove-Item Env:ANTHROPIC_AUTH_TOKEN -ErrorAction SilentlyContinue
 
@@ -63,7 +63,7 @@ Invoke-Step "Python 3.11" {
     if (-not $script:BasePy -and (Get-Command py -ErrorAction SilentlyContinue)) {
         $ErrorActionPreference = "Continue"   # without a 3.11, py writes an error, which must not stop the setup
         $p = & py -3.11 -c "import sys; print(sys.executable if sys.maxsize > 2**32 else '')" 2>$null
-        # Not the Microsoft Store's Python: Windows hides what it writes under AppData, where Jarvis is installed.
+        # Not the Microsoft Store's Python: Windows hides what it writes under AppData, where Ivaren is installed.
         if ($LASTEXITCODE -eq 0 -and $p -and "$p" -notlike "*\WindowsApps\*") { $script:BasePy = "$p".Trim() }
         $ErrorActionPreference = "Stop"
         $global:LASTEXITCODE = 0
@@ -81,7 +81,7 @@ Invoke-Step "Python 3.11" {
 if (-not $BasePy) { Write-Host "Can't continue without Python." -ForegroundColor Red; exit 1 }
 
 Invoke-Step "Windows components" {
-    # Jarvis's window needs Microsoft Edge WebView2. Most PCs have it.
+    # Ivaren's window needs Microsoft Edge WebView2. Most PCs have it.
     function Test-WebView2 {
         $key = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
         $versions = @("HKLM:\SOFTWARE\WOW6432Node\$key", "HKLM:\SOFTWARE\$key", "HKCU:\Software\$key") |
@@ -97,7 +97,7 @@ Invoke-Step "Windows components" {
     }
 }
 
-Invoke-Step "Jarvis's own Python environment (.venv)" {
+Invoke-Step "Ivaren's own Python environment (.venv)" {
     # Keep it only if it works: an earlier setup can have been interrupted, its Python can be gone, and one made from
     # the Microsoft Store's Python can't see this folder.
     $base = ""
@@ -123,7 +123,7 @@ Invoke-Step "Python packages (a few minutes)" {
 }
 
 Invoke-Step "Microsoft's C++ libraries" {
-    # Speech recognition needs them. Where Windows lacks them, Jarvis gets its own copy: no administrator needed.
+    # Speech recognition needs them. Where Windows lacks them, Ivaren gets its own copy: no administrator needed.
     function Test-Speech {   # what really matters: do the parts that need them load?
         $ErrorActionPreference = "Continue"
         & $Py -c "import jarvis, onnxruntime, ctranslate2, av, piper.espeakbridge" 2>&1 | Select-Object -Last 1 | Out-Host
@@ -143,7 +143,7 @@ Invoke-Step "Microsoft's C++ libraries" {
                 throw "$($f.Name) is not signed by Microsoft, so it was not used"
             }
         }
-        Write-Host "   Added Jarvis's own copy."
+        Write-Host "   Added Ivaren's own copy."
         if (-not (Test-Speech)) { throw "speech recognition can't start on this PC (see the line above)" }
     }
 }
@@ -155,7 +155,7 @@ Invoke-Step "Voice models (wake word, speech recognition, voice)" {
 # --- Questions -----------------------------------------------------------------
 if (-not $NoQuestions) {
     Write-Host ""
-    Write-Host "Which AI should Jarvis use? (You can connect both and switch later, in Jarvis's window.)" -ForegroundColor Yellow
+    Write-Host "Which AI should Ivaren use? (You can connect both and switch later, in Ivaren's window.)" -ForegroundColor Yellow
     Write-Host "  1) ChatGPT: Free, Go, Plus or Pro plan  (Free has a small limit)"
     Write-Host "  2) Claude: Pro or Max plan"
     Write-Host "  3) An Anthropic API key (pay per use)"
@@ -166,8 +166,9 @@ if (-not $NoQuestions) {
     if ($mode -eq "anthropic-key") {
         $key = Read-Secret "Paste your Anthropic API key (starts with sk-ant-; it stays hidden)"
         if ($key -like "sk-ant-*") {
-            [Environment]::SetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", $key, "User")
-            $env:JARVIS_ANTHROPIC_API_KEY = $key
+            [Environment]::SetEnvironmentVariable("IVAREN_ANTHROPIC_API_KEY", $key, "User")
+            [Environment]::SetEnvironmentVariable("JARVIS_ANTHROPIC_API_KEY", $null, "User")   # its name until 0.3.1
+            $env:IVAREN_ANTHROPIC_API_KEY = $key
             Write-Host "   Key saved to your Windows user environment (not to any file)." -ForegroundColor Green
         } else {
             Write-Host "   That doesn't look like an Anthropic key; run setup again to enter it." -ForegroundColor Yellow
@@ -195,13 +196,13 @@ if (-not $NoQuestions) {
     }
 
     $yes = "^(y|yes|o|oui)$"
-    $Autostart = (Ask "Start Jarvis automatically when you log in? (y/n)" "y") -match $yes
+    $Autostart = (Ask "Start Ivaren automatically when you log in? (y/n)" "y") -match $yes
     $NoAutostart = -not $Autostart
 
     if (-not $WithObsidian) {
         Write-Host ""
-        Write-Host "Jarvis writes what it remembers as plain notes on this PC. Obsidian is a free app that shows them" -ForegroundColor Yellow
-        Write-Host "  nicely, with links between them. Setup can install it and connect your notes. Jarvis works without it."
+        Write-Host "Ivaren writes what it remembers as plain notes on this PC. Obsidian is a free app that shows them" -ForegroundColor Yellow
+        Write-Host "  nicely, with links between them. Setup can install it and connect your notes. Ivaren works without it."
         $WithObsidian = (Ask "Install and set up Obsidian? (y/n)" "y") -match $yes
     }
 }
@@ -226,15 +227,20 @@ if ($WithNightly) {
     }
 }
 
-if ($NoShortcut) { Remove-JarvisShortcut $Root }
-else { Invoke-Step "Desktop shortcut" { & $Py scripts\make_shortcut.py } -Optional }
+if ($NoShortcut) { Remove-IvarenShortcut $Root }
+else {
+    Invoke-Step "Desktop shortcut" {
+        & $Py scripts\make_shortcut.py
+        if (-not $LASTEXITCODE) { Remove-IvarenShortcut $Root "Jarvis" }   # the one from before the new name
+    } -Optional
+}
 
 if ($Autostart) {
-    Invoke-Step "Start Jarvis at login" {
+    Invoke-Step "Start Ivaren at login" {
         & powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\install-startup.ps1")
     } -Optional
 } elseif ($NoAutostart) {
-    Invoke-Step "Don't start Jarvis at login" { & (Join-Path $Root "scripts\uninstall-startup.ps1") } -Optional
+    Invoke-Step "Don't start Ivaren at login" { & (Join-Path $Root "scripts\uninstall-startup.ps1") } -Optional
 }
 
 Write-Host ""
@@ -244,6 +250,6 @@ if ($script:Failed.Count) {
     exit 1
 }
 foreach ($s in $script:Skipped) { Write-Host "Skipped (optional). $s" -ForegroundColor Yellow }
-Write-Host "All done! Double-click 'Jarvis' on your Desktop, then say 'Hey Jarvis' or type in the chat." -ForegroundColor Green
-Write-Host "To connect ChatGPT or Claude, or switch between them: the Connections panel in Jarvis's window."
-Write-Host "If Jarvis can't hear you: Windows Settings > Privacy & security > Microphone > allow desktop apps."
+Write-Host "All done! Double-click 'Ivaren' on your Desktop, then say 'Hey Jarvis' or type in the chat." -ForegroundColor Green
+Write-Host "To connect ChatGPT or Claude, or switch between them: the Connections panel in Ivaren's window."
+Write-Host "If Ivaren can't hear you: Windows Settings > Privacy & security > Microphone > allow desktop apps."

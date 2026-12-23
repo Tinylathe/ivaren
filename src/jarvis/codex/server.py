@@ -1,8 +1,8 @@
 """One `codex app-server` process: JSON-RPC over stdio (the interface OpenAI ships for apps that build on Codex).
 
 Codex gets a home folder of its own, so it never loads the user's Codex plugins, MCP servers or instructions,
-and signing out here doesn't sign out Codex elsewhere. Its built-in tools are switched off: Jarvis offers its own
-tools instead (codex/tools.py), and each call passes Jarvis's safety policy.
+and signing out here doesn't sign out Codex elsewhere. Its built-in tools are switched off: Ivaren offers its own
+tools instead (codex/tools.py), and each call passes Ivaren's safety policy.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from typing import Any, Awaitable, Callable
 
 from jarvis import __version__
 from jarvis.claude.auth import without_keys
+from jarvis.config import kept
 
 log = logging.getLogger(__name__)
 LINE_LIMIT = 64 * 1024 * 1024  # one message can carry a screenshot
@@ -27,7 +28,7 @@ OFF = ("shell_tool", "unified_exec", "apps", "plugins", "remote_plugin", "hooks"
        "browser_use_external", "in_app_browser", "computer_use", "image_generation", "goals", "tool_suggest",
        "view_image", "sleep_tool", "memories", "skill_mcp_dependency_install", "workspace_dependencies",
        "shell_snapshot")
-CONFIG = """# Written by Jarvis at every start; changes here are lost.
+CONFIG = """# Written by Ivaren at every start; changes here are lost.
 approval_policy = "never"
 sandbox_mode = "read-only"
 web_search = "live"
@@ -62,7 +63,7 @@ class CodexRefused(CodexError):
 
 
 def codex_cli() -> str | None:
-    """The copy installed with Jarvis (a pinned version), else `codex` on PATH."""
+    """The copy installed with Ivaren (a pinned version), else `codex` on PATH."""
     try:
         from codex_cli_bin import bundled_codex_path
         return str(bundled_codex_path())
@@ -72,7 +73,7 @@ def codex_cli() -> str | None:
 
 def codex_home() -> Path:
     # Not AppData: Python from the Microsoft Store gets a private copy of it, which Codex doesn't see.
-    return Path.home() / ".jarvis" / "codex"
+    return kept(Path.home() / ".ivaren" / "codex", Path.home() / ".jarvis" / "codex")
 
 
 def codex_env(home: Path) -> dict[str, str]:
@@ -116,7 +117,7 @@ class CodexServer:
             if command is None:
                 cli = codex_cli()
                 if not cli:
-                    raise CodexError("Codex isn't installed. Run Install-Jarvis.bat again to add it.")
+                    raise CodexError("Codex isn't installed. Run Install-Ivaren.bat again to add it.")
                 command = [cli, "app-server"]
             self.home.mkdir(parents=True, exist_ok=True)
             (self.home / "config.toml").write_text(self.config, encoding="utf-8")
@@ -131,7 +132,7 @@ class CodexServer:
             try:
                 self._spawn(self._read(self._proc))
                 await self._call("initialize", {
-                    "clientInfo": {"name": "jarvis", "title": "Jarvis", "version": __version__},
+                    "clientInfo": {"name": "ivaren", "title": "Ivaren", "version": __version__},
                     "capabilities": {"experimentalApi": True, "requestAttestation": False}}, 30)
                 await self._send({"method": "initialized"})
                 await self._verify()
@@ -147,7 +148,7 @@ class CodexServer:
         still_on = [f for f in ("shell_tool", "unified_exec", "apps", "plugins", "hooks") if features.get(f) is not False]
         if still_on or loaded.get("sandbox_mode") != "read-only" or loaded.get("approval_policy") != "never":
             log.error("codex ignored its restrictions (%s); not using it", ", ".join(still_on) or "sandbox")
-            raise CodexError("Codex didn't accept Jarvis's safety settings, so it wasn't started.")
+            raise CodexError("Codex didn't accept Ivaren's safety settings, so it wasn't started.")
 
     async def request(self, method: str, params: dict | None = None, timeout: float = 60) -> Any:
         await self.start()
@@ -266,7 +267,7 @@ class CodexServer:
             return
         # Anything else Codex asks for (run a command, change a file, more permissions) is refused.
         log.warning("refused codex request: %s", m["method"])
-        self._spawn(self._reply({"id": m["id"], "error": {"code": -32000, "message": "Not permitted by Jarvis."}}))
+        self._spawn(self._reply({"id": m["id"], "error": {"code": -32000, "message": "Not permitted by Ivaren."}}))
 
     async def _tool(self, m: dict) -> None:
         def out(text: str) -> dict:

@@ -1,5 +1,5 @@
-; Builds JarvisSetup.exe with Inno Setup 6 (free): installer\build.ps1
-; The wizard copies Jarvis into your own user folder (no administrator), then runs setup.ps1 with your choices.
+; Builds IvarenSetup.exe with Inno Setup 6 (free): installer\build.ps1
+; The wizard copies Ivaren into your own user folder (no administrator), then runs setup.ps1 with your choices.
 #ifndef Version
   #define Version "0.0.0"
 #endif
@@ -9,12 +9,12 @@
 
 [Setup]
 AppId={{6B0B6A34-52C5-4C5B-9C0F-6D4A2F1E7A11}
-AppName=Jarvis
+AppName=Ivaren
 AppVersion={#Version}
-AppVerName=Jarvis {#Version}
+AppVerName=Ivaren {#Version}
 AppPublisherURL=https://github.com/Tinylathe/jarvis
 AppSupportURL=https://github.com/Tinylathe/jarvis/issues
-DefaultDirName={localappdata}\Programs\Jarvis
+DefaultDirName={code:DefaultFolder}
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -25,7 +25,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 ExtraDiskSpaceRequired=3200000000
-OutputBaseFilename=JarvisSetup
+OutputBaseFilename=IvarenSetup
 SetupIconFile={#Files}\assets\jarvis.ico
 UninstallDisplayIcon={app}\assets\jarvis.ico
 WizardStyle=modern dynamic
@@ -42,31 +42,34 @@ SetupLogging=yes
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-WelcomeLabel2=This installs Jarvis {#Version}, a voice assistant for your own PC.%n%nIt needs an internet connection and about 3 GB of space, and takes 5 to 15 minutes.
-WelcomeLabel1=Welcome to Jarvis
-WizardSelectTasks=Starting Jarvis
+WelcomeLabel2=This installs Ivaren {#Version}, a voice assistant for your own PC.%n%nIt needs an internet connection and about 3 GB of space, and takes 5 to 15 minutes.
+WelcomeLabel1=Welcome to Ivaren
+WizardSelectTasks=Starting Ivaren
 SelectTasksDesc=How would you like to open it?
 SelectTasksLabel2=Choose what you want, then click Install.
-FinishedHeadingLabel=Jarvis is ready
-FinishedLabelNoIcons=First, connect ChatGPT or Claude in Jarvis's window. Then say "Hey Jarvis" or type.
-FinishedLabel=First, connect ChatGPT or Claude in Jarvis's window. Then say "Hey Jarvis" or type.
+FinishedHeadingLabel=Ivaren is ready
+FinishedLabelNoIcons=First, connect ChatGPT or Claude in Ivaren's window. Then say "Hey Jarvis" or type.
+FinishedLabel=First, connect ChatGPT or Claude in Ivaren's window. Then say "Hey Jarvis" or type.
 
 [Tasks]
-Name: "desktopicon"; Description: "Put a Jarvis shortcut on my desktop"
-Name: "autostart"; Description: "Start Jarvis when I sign in to Windows"
+Name: "desktopicon"; Description: "Put an Ivaren shortcut on my desktop"
+Name: "autostart"; Description: "Start Ivaren when I sign in to Windows"
 
-; Only folders that Jarvis made itself. PrepareToInstall has checked that {app} is Jarvis's.
+; Only folders that Ivaren made itself. PrepareToInstall has checked that {app} is Ivaren's.
 [InstallDelete]
+; Left over from when it was called Jarvis (until 0.3.1). The check comes first: it needs the old program files.
+Type: files; Name: "{userprograms}\Jarvis.lnk"; Check: WasInstalled
+Type: files; Name: "{app}\Install-Jarvis.bat"; Check: WasInstalled
 Type: filesandordirs; Name: "{app}\src\jarvis"
 
 [Files]
 Source: "{#Files}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{userprograms}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; IconFilename: "{app}\assets\jarvis.ico"
+Name: "{userprograms}\Ivaren"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; IconFilename: "{app}\assets\jarvis.ico"
 
 [Run]
-Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; Description: "Open Jarvis now"; Flags: postinstall nowait skipifsilent; Check: SetupWorked
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m jarvis --show"; WorkingDir: "{app}"; Description: "Open Ivaren now"; Flags: postinstall nowait skipifsilent; Check: SetupWorked
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\src\jarvis"
@@ -112,15 +115,15 @@ procedure InitializeWizard;
 var
   Yes: String;
 begin
-  CityPage := CreateInputQueryPage(wpWelcome, 'Your city', 'Jarvis can show the weather.',
+  CityPage := CreateInputQueryPage(wpWelcome, 'Your city', 'Ivaren can show the weather.',
     'Type your city, or leave this empty. The weather comes from open-meteo.com, which receives the city''s name.');
   CityPage.Add('City (optional):', False);
 
-  NotesPage := CreateInputOptionPage(CityPage.ID, 'Your notes', 'Would you like to see Jarvis''s notes in Obsidian?',
-    'Jarvis writes what it remembers as plain notes in a folder on this PC. Obsidian is a free app, made by ' +
-    'another company, that shows them nicely and links them together. Jarvis also works without it.', True, False);
+  NotesPage := CreateInputOptionPage(CityPage.ID, 'Your notes', 'Would you like to see Ivaren''s notes in Obsidian?',
+    'Ivaren writes what it remembers as plain notes in a folder on this PC. Obsidian is a free app, made by ' +
+    'another company, that shows them nicely and links them together. Ivaren also works without it.', True, False);
   if ObsidianFound then
-    Yes := 'Yes, add Jarvis''s notes to my Obsidian (recommended)'
+    Yes := 'Yes, add Ivaren''s notes to my Obsidian (recommended)'
   else
     Yes := 'Yes, install Obsidian and set it up for me (recommended)';
   NotesPage.Add(Yes);
@@ -142,9 +145,22 @@ begin
   end;
 end;
 
-function IsJarvis(const Folder: String): Boolean;
+function IsIvaren(const Folder: String): Boolean;
 begin
   Result := FileExists(Folder + '\src\jarvis\__init__.py') and FileExists(Folder + '\setup.ps1');
+end;
+
+function DefaultFolder(Param: String): String;
+begin
+  { Until 0.3.1 it was called Jarvis: a copy installed then is updated where it is. }
+  Result := ExpandConstant('{localappdata}\Programs\Ivaren');
+  if IsIvaren(ExpandConstant('{localappdata}\Programs\Jarvis')) and not DirExists(Result) then
+    Result := ExpandConstant('{localappdata}\Programs\Jarvis');
+end;
+
+function WasInstalled: Boolean;
+begin
+  Result := IsIvaren(ExpandConstant('{app}'));
 end;
 
 function HasForeignFiles(const Folder: String): Boolean;
@@ -170,10 +186,10 @@ var
 begin
   Result := '';
   App := ExpandConstant('{app}');
-  if DirExists(App + '\.git') or (not IsJarvis(App) and HasForeignFiles(App)) then
+  if DirExists(App + '\.git') or (not IsIvaren(App) and HasForeignFiles(App)) then
   begin
-    Result := 'The folder ' + App + ' contains something that isn''t Jarvis, so nothing was changed.' + #13#10#13#10 +
-      'Move or rename that folder, then run JarvisSetup again.';
+    Result := 'The folder ' + App + ' contains something that isn''t Ivaren, so nothing was changed.' + #13#10#13#10 +
+      'Move or rename that folder, then run IvarenSetup again.';
     Exit;
   end;
   if FileExists(ExpandConstant('{app}\scripts\stop-jarvis.ps1')) then
@@ -224,7 +240,7 @@ begin
       Code := -1;
     Worked := Code = 0;
     if not Worked then
-      Again := SuppressibleMsgBox('Jarvis could not be set up completely. Most often the internet connection was interrupted.' + #13#10#13#10 +
+      Again := SuppressibleMsgBox('Ivaren could not be set up completely. Most often the internet connection was interrupted.' + #13#10#13#10 +
         'Try again? It continues where it stopped.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
   until not Again;
   WizardForm.ProgressGauge.Style := npbstNormal;
@@ -244,9 +260,9 @@ begin
     Exit;
   if not Worked then
   begin
-    WizardForm.FinishedHeadingLabel.Caption := 'Jarvis is not ready yet';
+    WizardForm.FinishedHeadingLabel.Caption := 'Ivaren is not ready yet';
     WizardForm.FinishedLabel.Caption := 'A part of the setup did not finish.' + #13#10#13#10 +
-      'Check your internet connection and run JarvisSetup again. Details: ' + ExpandConstant('{log}');
+      'Check your internet connection and run IvarenSetup again. Details: ' + ExpandConstant('{log}');
   end
   else if Skipped <> '' then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'Optional parts that were skipped:' + Skipped;
@@ -268,8 +284,8 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
   Options := '';
-  if SuppressibleMsgBox('Also delete Jarvis''s settings, its ChatGPT sign-in and its chat index?' + #13#10#13#10 +
-    'Your notes (the JarvisVault folder) and Obsidian stay in any case.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+  if SuppressibleMsgBox('Also delete Ivaren''s settings, its ChatGPT sign-in and its chat index?' + #13#10#13#10 +
+    'Your notes and Obsidian stay in any case.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
     Options := ' -AlsoData';
   Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\uninstall.ps1') + '" -KeepFolder' + Options,
     '', SW_HIDE, ewWaitUntilTerminated, Code);

@@ -27,7 +27,7 @@ async def test_arc_page_and_fonts_served():
     r = await client.get("/arc")
     assert r.status == 200
     html = await r.text()
-    assert "J.A.R.V.I.S." in html and "arc.js" in html and "arc.css" in html
+    assert "Ivaren display" in html and "arc.js" in html and "arc.css" in html
     for f in ("lexend.woff2", "OFL.txt"):
         assert (await client.get(f"/static/fonts/{f}")).status == 200
     assert "duet.css" in html

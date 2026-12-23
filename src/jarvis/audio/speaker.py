@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import threading
 from functools import cached_property
 from pathlib import Path
@@ -13,6 +14,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 BLOCK = 1024
+_NAME = re.compile(r"\bivaren\b", re.I)  # spelled "Ivaaren", the voice says it right: ih-VAR-en
 
 
 class Speaker:
@@ -43,7 +45,7 @@ class Speaker:
         return self.voice.config.sample_rate
 
     def synth(self, text: str) -> np.ndarray:
-        chunks = [c.audio_float_array.astype(np.float32) for c in self.voice.synthesize(text, syn_config=self.syn)]
+        chunks = [c.audio_float_array.astype(np.float32) for c in self.voice.synthesize(_NAME.sub("Ivaaren", text), syn_config=self.syn)]
         return np.concatenate(chunks + [self.gap]) if chunks else self.gap
 
     def _play_blocking(self, audio: np.ndarray) -> bool:

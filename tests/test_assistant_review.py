@@ -1,4 +1,4 @@
-"""Final-review regressions for the orchestrator: C1 (echo self-approval), I2 (one error kills Jarvis),
+"""Final-review regressions for the orchestrator: C1 (echo self-approval), I2 (one error kills Ivaren),
 I7 (slow conversation-end handler blocks the wake word)."""
 import asyncio
 
@@ -29,7 +29,7 @@ async def test_confirm_discards_backlog_before_listening():
     a, mic, bus, resp, ended = make([], [], ["yes"], speaker=sp)
     a.recorder = SpyRecorder([16000])
     a._q = mic.subscribe()
-    for _ in range(50):  # Jarvis's own voice queued while it was talking
+    for _ in range(50):  # Ivaren's own voice queued while it was talking
         a._q.put_nowait(frame(500))
     a._in_turn = True
     assert await a.confirm("Shall I delete a.txt?") is True

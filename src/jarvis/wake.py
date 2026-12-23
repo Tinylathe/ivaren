@@ -1,4 +1,4 @@
-"""openWakeWord detector with a stricter threshold while Jarvis speaks and a weak-hit 'candidate' level."""
+"""openWakeWord detector with a stricter threshold while Ivaren speaks and a weak-hit 'candidate' level."""
 from __future__ import annotations
 
 from typing import Literal

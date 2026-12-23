@@ -54,7 +54,7 @@ class DashboardProvider:
         self._transcript = self._reply = ""
         self._messages: deque = deque(maxlen=HISTORY)
         self._confirm: str | None = None   # the question that waits for a spoken answer
-        self._activity: str | None = None  # what Jarvis is doing on the screen
+        self._activity: str | None = None  # what Ivaren is doing on the screen
         self._vitals_last: dict | None = None
         self._weather_last: dict | None = None
 

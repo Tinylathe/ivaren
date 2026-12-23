@@ -1,6 +1,6 @@
 """Start Claude Code child processes without a console window.
 
-Jarvis runs under pythonw (no console), so Windows gives every console child its own new window — with
+Ivaren runs under pythonw (no console), so Windows gives every console child its own new window — with
 Windows Terminal as the default terminal that's an empty "claude" window per warm client. The SDK starts
 the CLI through anyio.open_process, which accepts creationflags.
 """

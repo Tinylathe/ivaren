@@ -1,4 +1,4 @@
-"""One Jarvis per Windows session, via a named mutex (released automatically when the process exits).
+"""One Ivaren per Windows session, via a named mutex (released automatically when the process exits).
 
 A second start asks the running one to show its window, via a named event. It can ask for nothing else.
 """
@@ -11,6 +11,7 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 ERROR_ALREADY_EXISTS = 183
+# Still the old name, so that Ivaren and an older Jarvis never run at the same time.
 DEFAULT_NAME = "Local\\JarvisVoiceAssistant"
 SHOW_NAME = "Local\\JarvisShowWindow"
 EVENT_MODIFY_STATE = 0x0002
@@ -44,7 +45,7 @@ def release(handle) -> None:
 
 
 def on_show_request(show: Callable[[], None], stop: threading.Event, name: str = SHOW_NAME) -> threading.Thread | None:
-    """Call show() whenever Jarvis is started again, until stop is set."""
+    """Call show() whenever Ivaren is started again, until stop is set."""
     handle = _k32.CreateEventW(None, False, False, name)  # resets itself after each request
     if not handle:
         log.warning("a second start won't show the window (error %s)", ctypes.get_last_error())
@@ -66,7 +67,7 @@ def on_show_request(show: Callable[[], None], stop: threading.Event, name: str =
 
 
 def request_show(name: str = SHOW_NAME) -> bool:
-    """Ask the running Jarvis to show its window. False when it has none."""
+    """Ask the running Ivaren to show its window. False when it has none."""
     handle = _k32.OpenEventW(EVENT_MODIFY_STATE, False, name)
     if not handle:
         return False

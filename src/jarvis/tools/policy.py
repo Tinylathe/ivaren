@@ -41,7 +41,8 @@ SECRET_HOME_DIRS = [
     r"AppData\Local\Google\Chrome\User Data", r"AppData\Local\Microsoft\Edge\User Data",
     r"AppData\Local\BraveSoftware", r"AppData\Roaming\Mozilla\Firefox\Profiles",
     r"AppData\Roaming\Opera Software", r"AppData\Roaming\Microsoft\Credentials",
-    ".jarvis", r"AppData\Roaming\Jarvis",  # Jarvis's own sign-in and limits
+    ".ivaren", r"AppData\Roaming\Ivaren",  # Ivaren's own sign-in and limits, also under its old name
+    ".jarvis", r"AppData\Roaming\Jarvis",
     r"AppData\Local\Microsoft\Credentials", r"AppData\Roaming\Microsoft\Protect",
     r"AppData\Roaming\Microsoft\Crypto", r"AppData\Local\Microsoft\Vault",
 ]
@@ -95,7 +96,8 @@ def normalize_path(raw: str, cwd: Path, home: Path) -> Path | None:
     return Path(_long_path(norm))
 
 
-SECRET_MARKERS = [".claude", ".codex", ".jarvis", r"roaming\jarvis", ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker", r"chrome\user data",
+SECRET_MARKERS = [".claude", ".codex", ".ivaren", r"roaming\ivaren", ".jarvis", r"roaming\jarvis",
+                  ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker", r"chrome\user data",
                   r"edge\user data", "bravesoftware", r"firefox\profiles", "opera software", r"microsoft\credentials",
                   r"microsoft\protect", r"microsoft\crypto", r"microsoft\vault"]
 
@@ -229,7 +231,7 @@ BIG_CUT = 200  # characters an edit may remove without asking
 
 
 def _replaces(p: Path | None, workspace: Path) -> bool:
-    """Writing p destroys something: it is a file with content. Jarvis's own workspace is free to change."""
+    """Writing p destroys something: it is a file with content. Ivaren's own workspace is free to change."""
     if p is None or _under(p, Path(os.path.realpath(workspace))) or _under(p, workspace):
         return False
     try:

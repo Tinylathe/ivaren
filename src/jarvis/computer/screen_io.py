@@ -173,7 +173,7 @@ class Win32ScreenIO:
             if right - left < 2 or bottom - top < 2:
                 return True
             if win32process.GetWindowThreadProcessId(h)[1] == self._pid:
-                return True  # Jarvis's own HUD
+                return True  # Ivaren's own HUD
             hwnds.append(h)
             return True
         win32gui.EnumWindows(cb, None)  # z-order, top-most first

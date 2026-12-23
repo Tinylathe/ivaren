@@ -10,7 +10,7 @@ const labels = {
   muted: ["Muted", "Wake word off. You can still type."],
   confirm: ["Waiting for you", "Answer out loud."],
   working: ["Working", "Using your screen."],
-  disconnected: ["Not connected", "Connect an AI to Jarvis."],
+  disconnected: ["Not connected", "Connect an AI to Ivaren."],
   connecting: ["Connecting", "Checking your connection…"],
   offline: ["Lost connection", "Trying to reconnect…"],
 };
@@ -54,7 +54,7 @@ function listen(render) {
       } catch {
         // A successful Quit can close the connection before the response arrives.
       }
-      $("hint").textContent = "Use the Jarvis tray menu.";
+      $("hint").textContent = "Use the Ivaren tray menu.";
     };
   }
   function update(event) {

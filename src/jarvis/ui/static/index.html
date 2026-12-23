@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Jarvis</title>
+    <title>Ivaren</title>
     <link rel="stylesheet" href="/static/duet.css" />
     <link rel="stylesheet" href="/static/hud.css" />
     <script defer src="/static/key.js"></script>
@@ -24,7 +24,7 @@
             <ellipse rx="18" ry="28" transform="rotate(120)" stroke="#d6b3ff" />
             <ellipse rx="18" ry="28" transform="rotate(150)" stroke="#d6b3ff" />
           </svg>
-          <h1>Jarvis</h1>
+          <h1>Ivaren</h1>
           <button id="provider" hidden>
             <span></span>
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
@@ -65,7 +65,7 @@
             Details
           </button>
           <button id="hide" data-window="hide_dashboard" title="Keep listening in the system tray">Hide to tray</button>
-          <button id="quit" data-window="quit" title="Stop listening and exit Jarvis">Quit Jarvis</button>
+          <button id="quit" data-window="quit" title="Stop listening and exit Ivaren">Quit Ivaren</button>
         </header>
         <div id="thread" class="thread" role="region" aria-label="Conversation" tabindex="0">
           <button id="earlier" class="earlier" aria-controls="past" aria-expanded="false" hidden>
@@ -96,11 +96,11 @@
         </div>
         <form class="type" id="chat-form">
           <textarea
-            aria-label="Message Jarvis"
+            aria-label="Message Ivaren"
             id="chat-input"
             maxlength="4000"
             rows="1"
-            placeholder="Message Jarvis…"
+            placeholder="Message Ivaren…"
             title="Enter to send, Shift+Enter for a new line"
           ></textarea>
           <button type="submit" class="send" aria-label="Send message">
@@ -126,7 +126,7 @@
         <div>
           <div id="choices" class="choices" aria-live="polite"></div>
           <p class="privacy">
-            Your requests and any files or screenshots Jarvis reads go to the AI you choose. Jarvis never sees your
+            Your requests and any files or screenshots Ivaren reads go to the AI you choose. Ivaren never sees your
             password.
           </p>
           <button id="back" class="return">
@@ -135,7 +135,7 @@
           </button>
           <button id="check" class="return">Check again</button>
           <button class="return" data-window="hide_dashboard">Hide to tray</button>
-          <button class="return" data-window="quit">Quit Jarvis</button>
+          <button class="return" data-window="quit">Quit Ivaren</button>
         </div>
       </div>
     </main>

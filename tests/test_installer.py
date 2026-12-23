@@ -58,7 +58,7 @@ def test_obsidian_keeps_other_vaults_and_settings(tmp_path):
     assert new["vaults"].pop("abc") == old["vaults"]["abc"]
     (entry,) = new["vaults"].values()
     assert entry["path"] == str(vault) and "open" not in entry
-    assert json.loads((config / "obsidian.json.before-jarvis").read_text(encoding="utf-8")) == old
+    assert json.loads((config / "obsidian.json.before-ivaren").read_text(encoding="utf-8")) == old
     assert not list((vault / ".obsidian").iterdir())
 
 

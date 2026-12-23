@@ -5,7 +5,7 @@ import re
 
 _FILLER = r"(?:uh|um|so|oh|ah|well)"
 _HEY = r"(?:hey|hay|hei|ey|hi|ok|okay|yo|a)"
-_NAME = r"(?:jarvis|jervis|javis|jarvas|jarves|jarvi|jarvish|jarviss|charvis|travis|jarbis|garvis|jaavis)"
+_NAME = r"(?:ivaren|jarvis|jervis|javis|jarvas|jarves|jarvi|jarvish|jarviss|charvis|travis|jarbis|garvis|jaavis)"
 # accented "Hey Jarvis" variants, optionally after one filler word ("Uh, hey Jarvis, ...")
 _WAKE = re.compile(rf"^\W*(?:{_FILLER}\W+)?(?:{_HEY}\W+)?{_NAME}\b\W*(.*)$", re.I | re.S)
 

@@ -57,7 +57,8 @@ class Rig:
 
 @pytest.fixture(autouse=True)
 def no_key(monkeypatch):
-    monkeypatch.delenv("JARVIS_ANTHROPIC_API_KEY", raising=False)
+    for name in ("IVAREN_ANTHROPIC_API_KEY", "JARVIS_ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

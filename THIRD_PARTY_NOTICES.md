@@ -1,6 +1,6 @@
 # Third-party components
 
-Jarvis's own source code is MIT-licensed (see `LICENSE`). It does **not** include the components below in this
+Ivaren's own source code is MIT-licensed (see `LICENSE`). It does **not** include the components below in this
 repository (except the fonts); the installer downloads them from their official sources, under their own licenses.
 
 | Component | License | Notes |
@@ -22,5 +22,5 @@ repository (except the fonts); the installer downloads them from their official 
 Optional services, each under its own terms: OpenAI (ChatGPT), Anthropic (Claude), Groq (speech recognition, if you add a key),
 Open-Meteo (weather and city lookup), Ollama models (nightly indexer, optional).
 
-"J.A.R.V.I.S." is a fictional character from Marvel. This is an unofficial fan-named hobby project with no
+Until version 0.3.1 this project was called Jarvis, a fan's nod to a fictional character from Marvel. It has no
 affiliation to or endorsement by Marvel or Disney.

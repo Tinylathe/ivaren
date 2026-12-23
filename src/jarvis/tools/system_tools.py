@@ -1,4 +1,4 @@
-"""Jarvis's own tools for the AI (for Claude: in-process MCP server "jarvis"): apps, URLs, media, volume, lock,
+"""Ivaren's own tools for the AI (for Claude: in-process MCP server "jarvis"): apps, URLs, media, volume, lock,
 screenshot, clipboard, and save_output for code / long text."""
 from __future__ import annotations
 
@@ -143,7 +143,7 @@ def create_jarvis_server(tools: list):
 
 
 def jarvis_tools(cfg, extra_tools: list | None = None) -> list:
-    """Jarvis's own tools, for whichever AI is connected."""
+    """Ivaren's own tools, for whichever AI is connected."""
     from claude_agent_sdk import tool
 
     def text(s: str) -> dict:
@@ -157,7 +157,7 @@ def jarvis_tools(cfg, extra_tools: list | None = None) -> list:
     async def _save(args):
         r = save_output(ws, args.get("title", "output"), args.get("content", ""), args.get("kind", "text"),
                         args.get("ext"))
-        where = f"saved as {r['file']} in the Jarvis workspace outputs folder"
+        where = f"saved as {r['file']} in the Ivaren workspace outputs folder"
         return text(where + (" and copied to the clipboard" if r["copied"] else ""))
 
     @tool("open_app", "Open an application by name (e.g. 'notepad', 'spotify', 'chrome').", {"name": str})

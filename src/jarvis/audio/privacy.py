@@ -28,13 +28,13 @@ def mic_privacy_block(read_value: Callable[[str], str | None] = _read_registry,
                       base_prefix: str = sys.base_prefix) -> str | None:
     """A one-line fix if Windows privacy settings block this Python from the microphone, else None."""
     if read_value("") == "Deny":
-        return f"Windows has microphone access turned off for all apps: turn it on in {SETTINGS}, then restart Jarvis."
+        return f"Windows has microphone access turned off for all apps: turn it on in {SETTINGS}, then restart Ivaren."
     family = package_family(base_prefix)
     if family:
         if read_value(family) == "Deny":
             return (f"Windows is blocking the microphone for Python: in {SETTINGS}, "
-                    "switch on 'Python', then restart Jarvis.")
+                    "switch on 'Python', then restart Ivaren.")
     elif read_value("NonPackaged") == "Deny":
         return (f"Windows is blocking the microphone for desktop apps: in {SETTINGS}, "
-                "turn on 'Let desktop apps access your microphone', then restart Jarvis.")
+                "turn on 'Let desktop apps access your microphone', then restart Ivaren.")
     return None

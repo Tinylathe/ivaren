@@ -213,7 +213,7 @@ class Assistant:
             audio = None
             if await self._unmuted() and not stopped():  # Stop means no
                 self.chime("wake")
-                self._discard_backlog()  # never let Jarvis's own voice answer the question
+                self._discard_backlog()  # never let Ivaren's own voice answer the question
                 self._set_state(State.LISTENING)
                 audio = await self._record(self.cfg.confirm_timeout_seconds)
             answer = None
@@ -338,7 +338,7 @@ class Assistant:
         self._discard_backlog()
 
     def _discard_backlog(self) -> None:
-        """Drop microphone frames queued while nobody was reading them (Jarvis's own speech)."""
+        """Drop microphone frames queued while nobody was reading them (Ivaren's own speech)."""
         if self._q is None:
             return
         while not self._q.empty():

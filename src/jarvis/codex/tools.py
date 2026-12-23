@@ -1,4 +1,4 @@
-"""Jarvis's tools for Codex, as app-server "dynamic tools".
+"""Ivaren's tools for Codex, as app-server "dynamic tools".
 
 Claude brings its own file and shell tools; Codex's are switched off, so the same set is provided here. Every call
 goes through the same PreToolUse hook as Claude's (block / spoken confirm / allow) before anything runs.
@@ -95,7 +95,7 @@ def make_pc_tools(*, cwd: Path, home: Path, allowed: Callable[[Path], bool], env
             raise ValueError("that isn't a text file")
         return data.decode("utf-8-sig", "replace")
 
-    @tool("PowerShell", "Run a Windows PowerShell command. Each call starts a new shell in the Jarvis workspace "
+    @tool("PowerShell", "Run a Windows PowerShell command. Each call starts a new shell in the Ivaren workspace "
           "folder. Deleting, installing, sending and running programs need the user's spoken yes.",
           _schema(["command"], command="string"))
     async def _ps(a):
@@ -132,7 +132,7 @@ def make_pc_tools(*, cwd: Path, home: Path, allowed: Callable[[Path], bool], env
         return _text(f"Changed {p}.")
 
     @tool("Glob", "Find files by name below a folder, newest first. pattern: for example *.pdf or **/notes/*.md. "
-          "path: the folder (default: the Jarvis workspace).", _schema(["pattern"], pattern="string", path="string"))
+          "path: the folder (default: the Ivaren workspace).", _schema(["pattern"], pattern="string", path="string"))
     async def _glob(a):
         root, pattern = path(a.get("path")), str(a["pattern"])
         if re.match(r"^([A-Za-z]:|~|[\\/])", pattern):
@@ -149,7 +149,7 @@ def make_pc_tools(*, cwd: Path, home: Path, allowed: Callable[[Path], bool], env
         return _text("\n".join(await asyncio.to_thread(find)) or "Nothing found.")
 
     @tool("Grep", "Search text files below a folder with a regular expression (case-insensitive). "
-          "path: the folder or file (default: the Jarvis workspace). glob: only files with this name pattern.",
+          "path: the folder or file (default: the Ivaren workspace). glob: only files with this name pattern.",
           _schema(["pattern"], pattern="string", path="string", glob="string"))
     async def _grep(a):
         root, rx, names = path(a.get("path")), re.compile(str(a["pattern"]), re.I), a.get("glob")
@@ -184,7 +184,7 @@ PICTURE_HINT = (' From a script, show the picture like this: const s = await too
                 'const i = s.indexOf("\\n"); image(s.slice(0, i)); text(s.slice(i + 1));')
 
 
-TOOLS_PROMPT = """Your tools act on the user's real PC: PowerShell, Read, Write, Edit, Glob and Grep work in the user's folders, and the others control apps, the screen and memory. Jarvis checks every call itself and asks the user out loud when it must, so just call the tool that fits; if a call is refused, say so briefly. There is no other way to run commands or change files."""
+TOOLS_PROMPT = """Your tools act on the user's real PC: PowerShell, Read, Write, Edit, Glob and Grep work in the user's folders, and the others control apps, the screen and memory. Ivaren checks every call itself and asks the user out loud when it must, so just call the tool that fits; if a call is refused, say so briefly. There is no other way to run commands or change files."""
 
 
 class ToolBridge:

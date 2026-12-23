@@ -1,6 +1,6 @@
 """Cloud speech-to-text: Groq's Whisper large-v3-turbo (accurate with accents, ~0.3 s), local fallback.
 
-The API key is read only from the GROQ_API_KEY environment variable; it is never logged or stored by Jarvis.
+The API key is read only from the GROQ_API_KEY environment variable; it is never logged or stored by Ivaren.
 """
 from __future__ import annotations
 

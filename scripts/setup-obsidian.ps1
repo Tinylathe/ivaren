@@ -1,9 +1,9 @@
-# Connects Jarvis's notes to Obsidian (free, https://obsidian.md): installs it if it is missing, then adds the
+# Connects Ivaren's notes to Obsidian (free, https://obsidian.md): installs it if it is missing, then adds the
 # notes folder to Obsidian's list of vaults. Your other vaults and settings stay as they are. Safe to re-run.
 #   powershell -ExecutionPolicy Bypass -File scripts\setup-obsidian.ps1 [-Vault <folder>]
 # This runs in PowerShell because a Python from the Microsoft Store can't write to Obsidian's settings folder.
 param(
-    [string]$Vault,                                  # default: the folder from Jarvis's settings
+    [string]$Vault,                                  # default: the folder from Ivaren's settings
     [string]$ConfigDir = "$env:APPDATA\obsidian",    # where Obsidian keeps its list of vaults
     [switch]$NoInstall                               # only connect the folder (testing)
 )
@@ -50,7 +50,7 @@ New-Item -ItemType Directory -Force $Vault | Out-Null
 $utf8 = New-Object Text.UTF8Encoding $false
 $settings = Join-Path $Vault ".obsidian"
 if (-not (Test-Path $settings)) {
-    # Obsidian's own "daily note" button then opens the page where Jarvis lists the day's conversations.
+    # Obsidian's own "daily note" button then opens the page where Ivaren lists the day's conversations.
     New-Item -ItemType Directory $settings | Out-Null
     [IO.File]::WriteAllText((Join-Path $settings "daily-notes.json"), '{ "folder": "Daily" }', $utf8)
 }
@@ -82,7 +82,7 @@ $id = -join ((1..16) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
 $config.vaults | Add-Member $id ([PSCustomObject]$entry)
 
 New-Item -ItemType Directory -Force $ConfigDir | Out-Null
-$new = "$file.jarvis-new"
+$new = "$file.ivaren-new"
 [IO.File]::WriteAllText($new, ($config | ConvertTo-Json -Depth 50 -Compress), $utf8)
-if (Test-Path $file) { [IO.File]::Replace($new, $file, "$file.before-jarvis") } else { Move-Item $new $file }
-Write-Host "   Obsidian now shows your Jarvis notes: $Vault"
+if (Test-Path $file) { [IO.File]::Replace($new, $file, "$file.before-ivaren") } else { Move-Item $new $file }
+Write-Host "   Obsidian now shows your Ivaren notes: $Vault"

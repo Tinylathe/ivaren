@@ -35,14 +35,14 @@ class Tray:
         import pystray
         self.state = "idle"
         menu = pystray.Menu(
-            pystray.MenuItem(lambda _: f"Jarvis — {self.state}", None, enabled=False),
+            pystray.MenuItem(lambda _: f"Ivaren — {self.state}", None, enabled=False),
             pystray.MenuItem("Show dashboard", lambda *_: on_show(), default=True),
             pystray.MenuItem("Hide to tray", lambda *_: on_hide()),
             pystray.MenuItem("Mute", lambda *_: on_toggle_mute(), checked=lambda _: is_muted()),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Quit Jarvis", lambda *_: on_quit()),
+            pystray.MenuItem("Quit Ivaren", lambda *_: on_quit()),
         )
-        self.icon = pystray.Icon("jarvis", make_icon("idle"), "Jarvis — idle", menu)
+        self.icon = pystray.Icon("jarvis", make_icon("idle"), "Ivaren — idle", menu)
 
     def start(self) -> None:
         self.icon.run_detached()
@@ -52,7 +52,7 @@ class Tray:
             return
         self.state = state
         self.icon.icon = make_icon(state)
-        self.icon.title = f"Jarvis — {state}"
+        self.icon.title = f"Ivaren — {state}"
         self.icon.update_menu()
 
     def stop(self) -> None:

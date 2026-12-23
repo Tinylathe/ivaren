@@ -13,7 +13,7 @@ from jarvis.ui.tray import STATE_COLORS, make_icon
     ("show dashboard", "show_dashboard"), ("Open the dashboard.", "show_dashboard"),
     ("hide the dashboard", "hide_dashboard"), ("close dashboard", "hide_dashboard"),
     ("hide Jarvis", "hide_dashboard"), ("quit", "quit"), ("Please close Jarvis.", "quit"),
-    ("Quit Jarvis!", "quit"), ("don't quit", None), ("close Jarvis notes", None),
+    ("Quit Jarvis!", "quit"), ("Quit Ivaren.", "quit"), ("hide Ivaren", "hide_dashboard"), ("don't quit", None), ("close Jarvis notes", None),
     ("go to sleep", "mute"), ("Mute.", "mute"), ("stop listening", "mute"),
     ("what's on my dashboard at work?", None), ("mute the TV in the living room", None), ("hello", None),
 ])

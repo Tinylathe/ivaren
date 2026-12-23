@@ -1,4 +1,4 @@
-"""Obsidian vault as Jarvis's human-readable memory (plain Markdown files)."""
+"""Obsidian vault as Ivaren's human-readable memory (plain Markdown files)."""
 from __future__ import annotations
 
 import re
@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-ABOUT_HEADER = "# About Me\n\nThings Jarvis has learned about you. Edit or delete lines freely.\n\n"
+ABOUT_HEADER = "# About Me\n\nThings Ivaren has learned about you. Edit or delete lines freely.\n\n"
 FOLDERS = ("Conversations", "Media", "Daily", "ClaudeCode")
 
 
@@ -33,9 +33,9 @@ class Vault:
         models = ", ".join(dict.fromkeys(getattr(conv, "models", []) or []))
         lines = ["---", f"session_id: {conv.session_id or ''}", f"conversation_id: {conv.id}",
                  f"date: {started.isoformat(timespec='minutes')}", f"models: [{models}]",
-                 "tags: [jarvis/conversation]", "---", "", f"# {title}", "", summary, "", "## Transcript", ""]
+                 "tags: [ivaren/conversation]", "---", "", f"# {title}", "", summary, "", "## Transcript", ""]
         for user, reply in conv.turns:
-            lines += [f"**You:** {user}", "", f"**Jarvis:** {reply}", ""]
+            lines += [f"**You:** {user}", "", f"**Ivaren:** {reply}", ""]
         for n in range(1, 1000):  # two conversations can have the same title within a minute
             path = self.root / "Conversations" / f"{name}{f' ({n})' if n > 1 else ''}.md"
             try:
@@ -86,7 +86,7 @@ class Vault:
     def write_media_note(self, item, ex) -> Path:
         folder = "ClaudeCode" if item.kind == "transcript" else "Media"
         path = self.root / folder / f"{safe_name(item.path.stem)} ({item.kind}).md"
-        tags = ", ".join(["jarvis/" + item.kind, *[t for t in ex.tags if t != item.kind]])
+        tags = ", ".join(["ivaren/" + item.kind, *[t for t in ex.tags if t != item.kind]])
         uri = item.path.as_uri() if item.path.is_absolute() else str(item.path)
         body = ["---", f"source: {item.path}", f"kind: {item.kind}",
                 f"indexed: {datetime.now().isoformat(timespec='minutes')}", f"tags: [{tags}]", "---", "",
